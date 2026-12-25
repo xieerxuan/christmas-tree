@@ -107,12 +107,11 @@ function App() {
       >
         <Suspense fallback={null}>
           <OrbitControls
+            target={[0, -0.42, 0]}
             enablePan={false}
             minDistance={10}
             maxDistance={40}
             enabled={selected === null}
-            autoRotate={!formed && selected === null && !reduce}
-            autoRotateSpeed={0.5}
           />
           <ambientLight intensity={0.23} />
           <pointLight position={[10, 10, 10]} intensity={2.5} color="#ffd700" />
@@ -135,12 +134,14 @@ function App() {
             ready={ready}
           />
           <Snow active={snow} />
-          <PostProcessing compact={small} />
+          <PostProcessing compact={small} reading={selected !== null} />
         </Suspense>
       </Canvas>
       {selected === null ? (
         <button className="action" disabled={!loaded} onClick={() => setFormed(!formed)}>
-          {formed ? '✨ Release Chaos ✨' : '🎄 Form the Tree 🎄'}
+          <span aria-hidden="true">✦</span>
+          {formed ? 'Release Chaos' : 'Form the Tree'}
+          <span aria-hidden="true">✦</span>
         </button>
       ) : (
         <div className="viewer">
@@ -157,7 +158,7 @@ function App() {
       )}
       <footer>
         {selected === null
-          ? 'Exquisite Craftsmanship • Interactive 3D Experience • © 2024'
+          ? '拖动旋转 · 轻点照片放大'
           : '轻点照片翻面 · 点击空白处返回'}
       </footer>
     </main>

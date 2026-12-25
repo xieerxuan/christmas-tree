@@ -12,7 +12,7 @@ const Star: React.FC<StarProps> = ({ progress }) => {
   useFrame(() => {
     star.current!.scale.setScalar(progress.current)
     star.current!.visible = progress.current > 0.01
-    material.current!.emissiveIntensity = 11 * progress.current
+    material.current!.emissiveIntensity = 4.5 * progress.current
   })
   const starShape = useMemo(() => {
     const shape = new THREE.Shape()
@@ -44,7 +44,7 @@ const Star: React.FC<StarProps> = ({ progress }) => {
         <extrudeGeometry args={[starShape, extrudeSettings]} />
         <meshStandardMaterial
           color={COLORS.GOLD_BRIGHT}
-          emissive={COLORS.GOLD_BRIGHT}
+          emissive="#ffae3a"
           ref={material}
           metalness={1}
           roughness={0.05}

@@ -1,8 +1,8 @@
 export const COLORS = {
-  GOLD_BRIGHT: '#ffd700',
+  GOLD_BRIGHT: '#ffc052',
   GOLD_DEEP: '#b8860b',
-  GOLD_HIGHLIGHT: '#fff8e1',
-  RICH_RED: '#b22222',
+  GOLD_HIGHLIGHT: '#ffe4ad',
+  RICH_RED: '#ba1b2c',
 }
 export const TREE_CONFIG = {
   HEIGHT: 12,

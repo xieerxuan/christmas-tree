@@ -2,7 +2,7 @@
 
 [打开圣诞树](https://xieerxuan.github.io/christmas-tree/)
 
-拖动改变观察角度，滚轮或双指缩放。点 **Release Chaos** 让金球散开，17 张拍立得会沿着一条三维螺旋线展开。点照片放大，再点一次翻面，点空白处或按 Esc 返回。左右按钮和方向键可以切换照片。点 **Form the Tree** 重新聚成圣诞树。
+拖动改变观察角度，滚轮或双指缩放。点 **Release Chaos** 让装饰球和灯点散开。17 张拍立得固定在同一根金线上，正面沿树的中心轴向外。拖动视角可看到另一侧的照片。点照片放大，再点一次翻面，点空白处或按 Esc 返回。左右按钮和方向键可以切换照片。点 **Form the Tree** 重新聚成圣诞树。
 
 右上角的音符控制《平安夜》，雪花切换落雪。点手掌并允许使用摄像头后，向镜头张开手掌即可让雪落下。手势模型按需从 jsDelivr 和 Google Storage 加载，画面在本地处理。离开标签页会停止摄像头。
 
@@ -13,7 +13,7 @@
 - `npm run build` 先检查 TypeScript 类型，再将静态文件输出到 `dist/`。
 - `npm run preview` 可在本地检查生成的网站。
 - `npm run deploy` 将生产构建推送到 `gh-pages`。GitHub Pages 从这个分支的根目录发布。源码保存在 `main`。
-- 页面使用 React Three Fiber、Three.js 和 WebGL 2。`constants.tsx` 定义照片和留言，`components/ChristmasTree.tsx` 管理树形与展开状态以及空间连线。
+- 页面使用 React Three Fiber、Three.js 和 WebGL 2。`constants.tsx` 定义照片和留言，`components/ChristmasTree.tsx` 管理树形与展开状态，`utils.ts` 计算金线、照片朝向和装饰球位置。
 
 ## 资源
 

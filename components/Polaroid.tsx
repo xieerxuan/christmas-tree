@@ -1,28 +1,26 @@
 import React, { useMemo, useRef, useState, useEffect } from 'react'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
-import { getPolaroidConePos } from '../utils'
-import { TREE_CONFIG, PHOTO_RESOURCES, MESSAGES } from '../constants'
-import type { Transition } from '../types'
+import { MESSAGES } from '../constants'
+import { printScale, printHeight, printWidth } from '../utils'
 
-interface Props extends Transition {
+interface Props {
   url: string
   image: HTMLImageElement
   index: number
-  clip: THREE.Vector3
-  openScale: number
+  home: THREE.Vector3
+  orientation: THREE.Quaternion
   isZoomed: boolean
   dim: boolean
   reduce: boolean
   select(index: number | null): void
 }
 
-// Each side of the physical print uses a single texture. Only the print in
-// front of the lens needs full resolution or the handwriting on its back.
+// Only the print at the lens needs full resolution or a handwritten letter.
 function paper(width: number) {
   const canvas = document.createElement('canvas')
   canvas.width = width
-  canvas.height = Math.round((width * 1.75) / 1.3)
+  canvas.height = Math.round((width * printHeight) / printWidth)
   const context = canvas.getContext('2d')!
   context.scale(width / 520, width / 520)
   const map = new THREE.CanvasTexture(canvas)
@@ -30,9 +28,48 @@ function paper(width: number) {
   return { context, map }
 }
 
+function fastener(ctx: CanvasRenderingContext2D) {
+  const brass = ctx.createLinearGradient(237, 0, 283, 0)
+  brass.addColorStop(0, '#93612a')
+  brass.addColorStop(0.4, '#ffde94')
+  brass.addColorStop(1, '#ad712c')
+  ctx.fillStyle = brass
+  ctx.fillRect(237, 0, 46, 43)
+}
+
+// Share one foil-stamped back between all hanging prints.
+function makeBacking() {
+  const { context: ctx, map } = paper(256)
+  const gold = ctx.createLinearGradient(0, 0, 520, 700)
+  gold.addColorStop(0, '#76421d')
+  gold.addColorStop(0.55, '#b87f3f')
+  gold.addColorStop(1, '#87521f')
+  ctx.fillStyle = gold
+  ctx.fillRect(0, 0, 520, 700)
+  ctx.strokeStyle = '#e6b771'
+  ctx.lineWidth = 7
+  ctx.strokeRect(28, 28, 464, 644)
+  fastener(ctx)
+  ctx.translate(260, 350)
+  ctx.fillStyle = '#ffe5a8'
+  for (let i = 0; i < 8; i++) {
+    const length = i % 2 ? 74 : 133
+    ctx.beginPath()
+    ctx.moveTo(-27, 0)
+    ctx.lineTo(0, -length)
+    ctx.lineTo(27, 0)
+    ctx.fill()
+    ctx.rotate(Math.PI / 4)
+  }
+  return map
+}
+
+const backing = makeBacking()
+
 function paintPhoto(ctx: CanvasRenderingContext2D, image: HTMLImageElement, full: boolean) {
   ctx.fillStyle = '#e9e2d4'
   ctx.fillRect(0, 0, 520, 700)
+  if (!full) fastener(ctx)
   const fit = (full ? Math.min : Math.max)(420 / image.width, 460 / image.height)
   const w = image.width * fit,
     h = image.height * fit
@@ -69,9 +106,8 @@ function paintLetter(ctx: CanvasRenderingContext2D, index: number) {
 export default function Polaroid({
   url,
   index,
-  progress,
-  clip,
-  openScale,
+  home,
+  orientation,
   isZoomed,
   dim,
   reduce,
@@ -81,8 +117,7 @@ export default function Polaroid({
   const group = useRef<THREE.Group>(null)
   const inner = useRef<THREE.Group>(null)
   const zoom = useRef(0)
-  // Bias only the depth of a released photograph. X, Y and perspective stay
-  // untouched, and photographs retain their relative order in the depth buffer.
+  // Only a print explicitly opened for reading gets a depth bias.
   const priority = useMemo(() => ({ value: 0 }), [])
   const prioritize = useMemo(
     () => (shader: THREE.WebGLProgramParametersWithUniforms) => {
@@ -133,62 +168,29 @@ export default function Polaroid({
       back?.map.dispose()
     }
   }, [url, index, thumb, isZoomed, front, back])
-  const { tree, rotation, roll, openPosition, q, target } = useMemo(() => {
-    const tree = getPolaroidConePos(
-      index,
-      PHOTO_RESOURCES.length,
-      TREE_CONFIG.HEIGHT * 0.8,
-      TREE_CONFIG.RADIUS * 1.02,
-    )
-    const rotation = new THREE.Quaternion().setFromEuler(
-      new THREE.Euler(0, Math.atan2(tree.x, tree.z), 0),
-    )
-    const roll = new THREE.Quaternion().setFromEuler(
-      new THREE.Euler(0, 0.12 * Math.cos(index * 1.17), 0.095 * Math.sin(2.4 * index)),
-    )
-    return {
-      tree,
-      rotation,
-      roll,
-      openPosition: new THREE.Vector3(),
-      q: new THREE.Quaternion(),
-      target: new THREE.Vector3(),
-    }
-  }, [index])
+  const target = useMemo(() => new THREE.Vector3(), [])
 
   useFrame(({ camera }, dt) => {
+    // No camera calculations for prints hanging on the strand.
+    if (!isZoomed && zoom.current === 0) return
     const mesh = group.current!
-    const p = THREE.MathUtils.smoothstep(progress.current, 0, 1)
     const blend = reduce ? 1 : 1 - Math.exp(-10 * Math.min(dt, 0.12))
-    zoom.current = THREE.MathUtils.lerp(zoom.current, Number(isZoomed), blend)
-    const z = zoom.current
-    priority.value = 0.13 * (1 - p) + z * 0.24
-    q.copy(camera.quaternion).multiply(roll)
-    openPosition
-      .set(0, -0.875 * openScale, 0)
-      .applyQuaternion(q)
-      .add(clip)
-    mesh.position.lerpVectors(openPosition, tree, p)
-    mesh.quaternion.slerpQuaternions(q, rotation, p)
-    let scale = THREE.MathUtils.lerp(openScale, 0.85, p)
-    if (z > 0.0001) {
-      const cam = camera as THREE.PerspectiveCamera
-      target.set(0, 0, -3.4).applyQuaternion(camera.quaternion).add(camera.position)
-      mesh.position.lerp(target, z)
-      mesh.quaternion.slerp(camera.quaternion, z)
-      const screenHeight = 6.8 * Math.tan(THREE.MathUtils.degToRad(cam.fov * 0.5))
-      scale = THREE.MathUtils.lerp(
-        scale,
-        screenHeight * Math.min(0.61 / 1.75, (0.8 * cam.aspect) / 1.3),
-        z,
-      )
-    }
-    mesh.scale.setScalar(scale)
-    inner.current!.rotation.y = THREE.MathUtils.lerp(
-      inner.current!.rotation.y,
-      isZoomed && flipped ? Math.PI : 0,
-      blend,
-    )
+    const next = THREE.MathUtils.lerp(zoom.current, Number(isZoomed), blend)
+    const z = Math.abs(next - Number(isZoomed)) < 0.0001 ? Number(isZoomed) : next
+    zoom.current = z
+    priority.value = z * 0.24
+    const cam = camera as THREE.PerspectiveCamera
+    target.set(0, 0, -3.4).applyQuaternion(cam.quaternion).add(cam.position)
+    mesh.position.lerpVectors(home, target, z)
+    mesh.quaternion.slerpQuaternions(orientation, cam.quaternion, z)
+    const screenHeight = 6.8 * Math.tan(THREE.MathUtils.degToRad(cam.fov * 0.5))
+    const readingScale =
+      screenHeight * Math.min(0.61 / printHeight, (0.8 * cam.aspect) / printWidth)
+    mesh.scale.setScalar(THREE.MathUtils.lerp(printScale, readingScale, z))
+    inner.current!.rotation.y =
+      z === 0
+        ? 0
+        : THREE.MathUtils.lerp(inner.current!.rotation.y, isZoomed && flipped ? Math.PI : 0, blend)
   })
   function click(event: ThreeEvent<MouseEvent>) {
     event.stopPropagation()
@@ -197,10 +199,10 @@ export default function Polaroid({
     else select(dim ? null : index)
   }
   return (
-    <group ref={group} onClick={click}>
+    <group ref={group} position={home} quaternion={orientation} scale={printScale} onClick={click}>
       <group ref={inner}>
         <mesh>
-          <planeGeometry args={[1.3, 1.75]} />
+          <planeGeometry args={[printWidth, printHeight]} />
           <meshBasicMaterial
             onBeforeCompile={prioritize}
             map={front.map}
@@ -209,11 +211,11 @@ export default function Polaroid({
           />
         </mesh>
         <mesh rotation={[0, Math.PI, 0]}>
-          <planeGeometry args={[1.3, 1.75]} />
+          <planeGeometry args={[printWidth, printHeight]} />
           {back ? (
             <meshBasicMaterial onBeforeCompile={prioritize} map={back.map} toneMapped={false} />
           ) : (
-            <meshStandardMaterial color="#b8860b" roughness={0.17} metalness={0.9} />
+            <meshBasicMaterial map={backing} toneMapped={false} />
           )}
         </mesh>
       </group>

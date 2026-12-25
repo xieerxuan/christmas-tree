@@ -1,59 +1,54 @@
 import * as THREE from 'three'
+import { PHOTO_RESOURCES, TREE_CONFIG as tree } from './constants'
 
-export const getSpherePos = (radius: number) => {
-  const theta = Math.random() * Math.PI * 2
-  const phi = Math.acos(2 * Math.random() - 1)
-  const r = Math.pow(Math.random(), 0.5) * radius
-  return new THREE.Vector3(
-    r * Math.sin(phi) * Math.cos(theta),
-    r * Math.sin(phi) * Math.sin(theta),
-    r * Math.cos(phi),
+const segmentsPerPrint = 24
+const intervals = (PHOTO_RESOURCES.length - 1) * segmentsPerPrint
+export const printScale = 0.97
+export const printWidth = 1.3
+export const printHeight = 1.75
+
+// Each attachment point is a vertex of the same wire in both views.
+export const strand = Array.from({ length: intervals + 1 }, (_, i) => {
+  const t = i / intervals
+  const angle = 2 * Math.PI * t * 2.655 - 1.32
+  const radius = tree.RADIUS * (0.37 + 0.67 * t)
+  return new THREE.Vector3(radius * Math.sin(angle), 3.4 - 8.1 * t, radius * Math.cos(angle))
+})
+
+export const prints = PHOTO_RESOURCES.map((url, i) => {
+  const clip = strand[i * segmentsPerPrint]
+  const center = clip.clone()
+  center.y -= (printHeight * printScale) / 2
+  const normal = new THREE.Vector3(clip.x, 0, clip.z).normalize()
+  const rotation = new THREE.Quaternion().setFromAxisAngle(
+    new THREE.Vector3(0, 1, 0),
+    Math.atan2(clip.x, clip.z),
   )
-}
+  return { url, center, normal, rotation }
+})
 
-export const getOrnamentPos = (
-  height: number,
-  radius: number,
-  i: number,
-  count: number,
-  phase: number,
-) => {
-  // Equal-area samples with a little jitter retain the original density
-  // towards the base without leaving large holes when the page reloads.
-  const yNormal = 1 - Math.sqrt((i + 0.18 + Math.random() * 0.64) / count)
-  const y = yNormal * height
-  const rAtY = (1 - yNormal) * radius
-  const theta = phase + i * Math.PI * (3 - Math.sqrt(5)) + (Math.random() - 0.5) * 0.245
-
-  return {
-    pos: new THREE.Vector3(rAtY * Math.cos(theta), y - 7.5 + Math.random(), rAtY * Math.sin(theta)),
-    yNormal,
+// One-time clearance check in each print's local frame. Move overlapping
+// ornaments inwards so the paper keeps its true depth, even from the side.
+function behindPrints(position: THREE.Vector3, radius: number) {
+  for (const { center, normal } of prints) {
+    const y = Math.abs(position.y - center.y)
+    if (y > (printHeight * printScale) / 2 + radius) continue
+    const dx = position.x - center.x
+    const dz = position.z - center.z
+    const across = Math.abs(dx * normal.z - dz * normal.x)
+    if (across > (printWidth * printScale) / 2 + radius + 0.1) continue
+    const overlap = dx * normal.x + dz * normal.z + radius + 0.1
+    if (overlap > 0) position.addScaledVector(normal, -overlap)
   }
+  return position
 }
 
-export const getPolaroidConePos = (index: number, total: number, height: number, radius: number) => {
-  const yNormal = (index / total) * 0.6 + 0.3
-  const y = yNormal * height
-  const rAtY = (1 - yNormal) * radius * 1.15 + 1
-  const angle = index * Math.PI * (3 - Math.sqrt(5))
+export const getSpherePos = (radius: number) =>
+  new THREE.Vector3().randomDirection().multiplyScalar(Math.sqrt(Math.random()) * radius)
 
-  return new THREE.Vector3(rAtY * Math.cos(angle), y - 7.5, rAtY * Math.sin(angle))
-}
-
-/**
- * Upward Spiral Path for Lights
- */
-export const getSpiralPathPos = (
-  index: number,
-  total: number,
-  height: number,
-  radius: number,
-  loops: number = 8,
-) => {
-  const t = (index / total) * Math.pow(Math.random(), 0.5) // 0 to 1
-  const y = t * height
-  const rAtY = (1 - t) * radius + 0.5
-  const angle = t * Math.PI * 2 * loops
-
-  return new THREE.Vector3(rAtY * Math.cos(angle), y - 7.5, rAtY * Math.sin(angle))
+// Equal areas along the cone, with a little variation in the surface.
+export function getOrnamentPos(t: number, angle: number, size: number, light = false) {
+  const r = tree.RADIUS * t * 0.95 + (light ? 0.48 : 0)
+  const y = 5.65 - tree.HEIGHT * t + (Math.random() - 0.5) * 0.24
+  return behindPrints(new THREE.Vector3(r * Math.cos(angle), y, r * Math.sin(angle)), size)
 }
