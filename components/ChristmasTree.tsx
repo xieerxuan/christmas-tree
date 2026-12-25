@@ -25,13 +25,15 @@ const wireColors = strand.map((point) => {
 export default function ChristmasTree({ formed, reduce, selected, select, ready }: Props) {
   const images = useLoader(THREE.ImageLoader, thumbnails)
   const wire = useRef<ComponentRef<typeof Line>>(null)
-  const breath = useRef(new THREE.Uniform(0)).current
+  const breath = useRef(new THREE.Uniform(new THREE.Vector2())).current
   const progress = useRef(0)
   useEffect(() => ready(), [ready])
   useFrame(({ clock }, dt) => {
-    // The light breathes on a single six-second cycle. No geometry updates.
-    breath.value = reduce ? 0 : Math.sin((clock.elapsedTime * Math.PI) / 3)
-    wire.current!.material.color.setScalar(1 + 0.24 * breath.value)
+    // One six-second pulse for the whole scene. Each ball has its own delay.
+    const phase = (clock.elapsedTime * Math.PI) / 3
+    if (reduce) breath.value.set(0, 0)
+    else breath.value.set(Math.sin(phase), Math.cos(phase))
+    wire.current!.material.color.setScalar(1 + 0.24 * breath.value.x)
     const target = Number(formed)
     if (progress.current === target) return
     const value = THREE.MathUtils.damp(progress.current, target, 3.6, Math.min(dt, 0.1))

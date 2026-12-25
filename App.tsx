@@ -1,5 +1,5 @@
-import React, { Suspense, useCallback, useEffect, useState } from 'react'
-import { Canvas } from '@react-three/fiber'
+import React, { Suspense, useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
+import { Canvas, useFrame } from '@react-three/fiber'
 import { OrbitControls, Environment, Stars } from '@react-three/drei'
 import ChristmasTree from './components/ChristmasTree'
 import PostProcessing from './components/PostProcessing'
@@ -9,6 +9,32 @@ import Music from './components/Music'
 import { Icon } from './components/Icon'
 import { PHOTO_RESOURCES } from './constants'
 import './index.css'
+
+function TreeCamera({ orbit, reading }: { orbit: boolean; reading: boolean }) {
+  const controls = useRef<ComponentRef<typeof OrbitControls>>(null)
+
+  // This OrbitControls version advances per frame. Match the original 0.5
+  // speed at 60 Hz (~two minutes per turn), including on high-refresh screens.
+  useFrame((_, dt) => {
+    const camera = controls.current
+    if (!camera?.enabled) return
+    const ticks = 60 * Math.min(dt, 0.15)
+    camera.autoRotateSpeed = 0.5 * ticks
+    camera.dampingFactor = 1 - 0.95 ** ticks
+  }, -2)
+
+  return (
+    <OrbitControls
+      ref={controls}
+      target={[0, -0.42, 0]}
+      enablePan={false}
+      minDistance={10}
+      maxDistance={40}
+      enabled={!reading}
+      autoRotate={orbit && !reading}
+    />
+  )
+}
 
 function App() {
   const [formed, setFormed] = useState(true)
@@ -106,13 +132,7 @@ function App() {
         onPointerMissed={() => select(null)}
       >
         <Suspense fallback={null}>
-          <OrbitControls
-            target={[0, -0.42, 0]}
-            enablePan={false}
-            minDistance={10}
-            maxDistance={40}
-            enabled={selected === null}
-          />
+          <TreeCamera orbit={!formed && !reduce} reading={selected !== null} />
           <ambientLight intensity={0.23} />
           <pointLight position={[10, 10, 10]} intensity={2.5} color="#ffd700" />
           <pointLight position={[-10, 5, -10]} intensity={1.25} color="#ffffff" />

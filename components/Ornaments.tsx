@@ -8,11 +8,21 @@ import type { Transition } from '../types'
 interface Props extends Transition {
   dim: boolean
   reduce: boolean
-  breath: THREE.Uniform<number>
+  breath: THREE.Uniform<THREE.Vector2>
 }
 
-// Compare spheres with nearby prints in camera space, in units of paper
-// height. Only shrink foreground ornaments as they cross a print.
+// Store the phase offsets once, so there is no per-ball trigonometry each frame.
+function addPhases(mesh: THREE.InstancedMesh) {
+  const offsets = new Float32Array(mesh.count * 2)
+  for (let i = 0; i < mesh.count; i++) {
+    const delay = (Math.random() - 0.5) * 2.4
+    offsets[2 * i] = Math.cos(delay)
+    offsets[2 * i + 1] = Math.sin(delay)
+  }
+  mesh.geometry.setAttribute('pulseOffset', new THREE.InstancedBufferAttribute(offsets, 2))
+}
+
+// Only shrink foreground ornaments as they cross a print in camera space.
 function clearance(center: THREE.Vector3, radius: number, cards: THREE.Vector3[]) {
   if (center.z >= 0) return 0
   let size = 1
@@ -42,13 +52,18 @@ export default function Ornaments({ progress, dim, reduce, breath }: Props) {
       shader.uniforms.uBrightness = brightness
       shader.uniforms.uBreath = breath
       shader.fragmentShader =
-        'uniform float uBrightness, uBreath;\n' +
+        'uniform float uBrightness; varying float vPulse;\n' +
         shader.fragmentShader.replace(
           '#include <opaque_fragment>',
-          'outgoingLight *= uBrightness * (1. + .13 * uBreath);\n#include <opaque_fragment>',
+          'outgoingLight *= uBrightness * (1. + .13 * vPulse);\n#include <opaque_fragment>',
         )
       shader.vertexShader =
-        'uniform float uOpen, uBreath;\n' +
+        `
+    uniform float uOpen;
+    uniform vec2 uBreath;
+    attribute vec2 pulseOffset;
+    varying float vPulse;
+    ` +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
           `
@@ -60,7 +75,14 @@ export default function Ornaments({ progress, dim, reduce, breath }: Props) {
     float middle = 1. - smoothstep(3.8, 8.8, length(offset + vec2(0., 1.)));
     float front = 1. - smoothstep(-4., 0., depth + modelViewMatrix[3].z);
     float scale = .91 - middle * (.18 + .28 * front);
-    transformed *= mix(1., min(scale, depth * .1), uOpen) * (1. + .012 * uBreath);
+    vPulse = dot(uBreath, pulseOffset);
+    float swell = 1. + mix(.025, .048, uOpen) * vPulse;
+    transformed *= mix(1., min(scale, depth * .1), uOpen) * swell;
+
+    // Local offsets are scaled by each sphere's radius. Loose ornaments
+    // drift out and back, while hanging ones stay at their attachment.
+    float lift = dot(uBreath, vec2(-pulseOffset.y, pulseOffset.x));
+    transformed += uOpen * (.017 * instanceMatrix[3].xyz * vPulse + vec3(0., .18 * lift, 0.));
    `,
         )
     },
@@ -104,6 +126,8 @@ export default function Ornaments({ progress, dim, reduce, breath }: Props) {
     }
   }, [])
   useLayoutEffect(() => {
+    addPhases(balls.current!)
+    addPhases(lights.current!)
     const color = new THREE.Color()
     data.decorations.forEach(({ gold }, i) =>
       balls.current!.setColorAt(i, color.set(gold ? COLORS.GOLD_BRIGHT : COLORS.RICH_RED)),
@@ -129,14 +153,18 @@ export default function Ornaments({ progress, dim, reduce, breath }: Props) {
     }
     function update(mesh: THREE.InstancedMesh, list: typeof data.bulbs) {
       list.forEach(({ pos, chaos, radius, weight }, i) => {
-        const mix = THREE.MathUtils.smoothstep(p + (weight - 1) * p * (1 - p), 0, 1)
-        data.position.lerpVectors(chaos, pos, mix)
+        // During a full orbit the scatter positions are already known.
+        let position = chaos
+        if (p > 0) {
+          const mix = THREE.MathUtils.smoothstep(p + (weight - 1) * p * (1 - p), 0, 1)
+          position = data.position.lerpVectors(chaos, pos, mix)
+        }
         let size = radius
         if (open.value > 0) {
-          data.center.copy(data.position).applyMatrix4(view)
+          data.center.copy(position).applyMatrix4(view)
           size *= THREE.MathUtils.lerp(1, clearance(data.center, radius, data.cards), open.value)
         }
-        mesh.setMatrixAt(i, data.matrix.makeScale(size, size, size).setPosition(data.position))
+        mesh.setMatrixAt(i, data.matrix.makeScale(size, size, size).setPosition(position))
       })
       mesh.instanceMatrix.needsUpdate = true
     }
