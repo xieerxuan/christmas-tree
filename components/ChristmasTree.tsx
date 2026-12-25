@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ComponentRef } from 'react'
 import { useFrame, useLoader } from '@react-three/fiber'
 import { Line } from '@react-three/drei'
 import * as THREE from 'three'
@@ -16,13 +16,22 @@ interface Props {
 }
 
 const thumbnails = prints.map(({ url }) => url + '-small.webp')
-const wireColor = new THREE.Color(1.85, 0.97, 0.31)
+// Static changes in the angle of the wire catch the light unevenly.
+const wireColors = strand.map((point) => {
+  const sheen = 0.82 + 0.16 * Math.sin(point.x * 1.9 + point.z) + 0.1 * Math.cos(point.y * 3.5)
+  return new THREE.Color(1.8, 0.91, 0.26).multiplyScalar(sheen)
+})
 
 export default function ChristmasTree({ formed, reduce, selected, select, ready }: Props) {
   const images = useLoader(THREE.ImageLoader, thumbnails)
+  const wire = useRef<ComponentRef<typeof Line>>(null)
+  const breath = useRef(new THREE.Uniform(0)).current
   const progress = useRef(0)
   useEffect(() => ready(), [ready])
-  useFrame((_, dt) => {
+  useFrame(({ clock }, dt) => {
+    // The light breathes on a single six-second cycle. No geometry updates.
+    breath.value = reduce ? 0 : Math.sin((clock.elapsedTime * Math.PI) / 3)
+    wire.current!.material.color.setScalar(1 + 0.24 * breath.value)
     const target = Number(formed)
     if (progress.current === target) return
     const value = THREE.MathUtils.damp(progress.current, target, 3.6, Math.min(dt, 0.1))
@@ -31,11 +40,12 @@ export default function ChristmasTree({ formed, reduce, selected, select, ready 
   return (
     <group>
       <Star progress={progress} />
-      <Ornaments progress={progress} dim={selected !== null} reduce={reduce} />
+      <Ornaments progress={progress} dim={selected !== null} reduce={reduce} breath={breath} />
       <Line
+        ref={wire}
         points={strand}
-        color={wireColor}
-        lineWidth={1.35}
+        vertexColors={wireColors}
+        lineWidth={1.25}
         transparent
         opacity={selected === null ? 0.92 : 0.35}
         depthWrite={false}

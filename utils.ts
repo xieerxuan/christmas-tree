@@ -11,8 +11,13 @@ export const printHeight = 1.75
 export const strand = Array.from({ length: intervals + 1 }, (_, i) => {
   const t = i / intervals
   const angle = 2 * Math.PI * t * 2.655 - 1.32
-  const radius = tree.RADIUS * (0.37 + 0.67 * t)
-  return new THREE.Vector3(radius * Math.sin(angle), 3.4 - 8.1 * t, radius * Math.cos(angle))
+  // A lightly tensioned span bows in and sags a little more as it gets
+  // longer. Both offsets vanish exactly at each photo's attachment.
+  const u = (i % segmentsPerPrint) / segmentsPerPrint
+  const bow = Math.sin(Math.PI * u) ** 2
+  const radius = tree.RADIUS * (0.37 + 0.67 * t) * (1 - 0.012 * bow)
+  const sag = (0.084 + 0.10 * t) * bow
+  return new THREE.Vector3(radius * Math.sin(angle), 3.4 - 8.1 * t - sag, radius * Math.cos(angle))
 })
 
 export const prints = PHOTO_RESOURCES.map((url, i) => {

@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState, useEffect } from 'react'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
-import { MESSAGES } from '../constants'
+import { COLORS, MESSAGES } from '../constants'
 import { printScale, printHeight, printWidth } from '../utils'
 
 interface Props {
@@ -28,48 +28,23 @@ function paper(width: number) {
   return { context, map }
 }
 
-function fastener(ctx: CanvasRenderingContext2D) {
-  const brass = ctx.createLinearGradient(237, 0, 283, 0)
-  brass.addColorStop(0, '#93612a')
-  brass.addColorStop(0.4, '#ffde94')
-  brass.addColorStop(1, '#ad712c')
-  ctx.fillStyle = brass
-  ctx.fillRect(237, 0, 46, 43)
-}
-
-// Share one foil-stamped back between all hanging prints.
-function makeBacking() {
-  const { context: ctx, map } = paper(256)
-  const gold = ctx.createLinearGradient(0, 0, 520, 700)
-  gold.addColorStop(0, '#76421d')
-  gold.addColorStop(0.55, '#b87f3f')
-  gold.addColorStop(1, '#87521f')
-  ctx.fillStyle = gold
-  ctx.fillRect(0, 0, 520, 700)
-  ctx.strokeStyle = '#e6b771'
-  ctx.lineWidth = 7
-  ctx.strokeRect(28, 28, 464, 644)
-  fastener(ctx)
-  ctx.translate(260, 350)
-  ctx.fillStyle = '#ffe5a8'
-  for (let i = 0; i < 8; i++) {
-    const length = i % 2 ? 74 : 133
-    ctx.beginPath()
-    ctx.moveTo(-27, 0)
-    ctx.lineTo(0, -length)
-    ctx.lineTo(27, 0)
-    ctx.fill()
-    ctx.rotate(Math.PI / 4)
-  }
+// Pack the original paper and emulsion finishes into one shared texture.
+// Green modulates roughness (0.30 / 0.50), blue metalness (0.05 / 0).
+function makeFinish() {
+  const { context, map } = paper(260)
+  map.colorSpace = THREE.NoColorSpace
+  context.fillStyle = 'rgb(0, 153, 255)'
+  context.fillRect(0, 0, 520, 700)
+  context.fillStyle = 'rgb(0, 255, 0)'
+  context.fillRect(50, 60, 420, 460)
   return map
 }
 
-const backing = makeBacking()
+const finish = makeFinish()
 
 function paintPhoto(ctx: CanvasRenderingContext2D, image: HTMLImageElement, full: boolean) {
-  ctx.fillStyle = '#e9e2d4'
+  ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, 520, 700)
-  if (!full) fastener(ctx)
   const fit = (full ? Math.min : Math.max)(420 / image.width, 460 / image.height)
   const w = image.width * fit,
     h = image.height * fit
@@ -88,11 +63,7 @@ function paintPhoto(ctx: CanvasRenderingContext2D, image: HTMLImageElement, full
 
 function paintLetter(ctx: CanvasRenderingContext2D, index: number) {
   const lines = MESSAGES[index % MESSAGES.length].split('\n')
-  const gold = ctx.createLinearGradient(0, 0, 520, 700)
-  gold.addColorStop(0, '#e3af54')
-  gold.addColorStop(0.47, '#ffebb5')
-  gold.addColorStop(1, '#dfab50')
-  ctx.fillStyle = gold
+  ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, 520, 700)
   ctx.fillStyle = '#2c1810'
   ctx.textAlign = 'center'
@@ -203,20 +174,29 @@ export default function Polaroid({
       <group ref={inner}>
         <mesh>
           <planeGeometry args={[printWidth, printHeight]} />
-          <meshBasicMaterial
+          <meshStandardMaterial
             onBeforeCompile={prioritize}
             map={front.map}
             color={dim ? '#777777' : '#ffffff'}
-            toneMapped={false}
+            roughness={0.5}
+            metalness={0.05}
+            roughnessMap={finish}
+            metalnessMap={finish}
           />
         </mesh>
         <mesh rotation={[0, Math.PI, 0]}>
           <planeGeometry args={[printWidth, printHeight]} />
-          {back ? (
-            <meshBasicMaterial onBeforeCompile={prioritize} map={back.map} toneMapped={false} />
-          ) : (
-            <meshBasicMaterial map={backing} toneMapped={false} />
-          )}
+          <meshStandardMaterial
+            onBeforeCompile={prioritize}
+            key={back ? 'letter' : 'foil'}
+            color={COLORS.GOLD_DEEP}
+            map={back?.map ?? null}
+            roughness={back ? 0.33 : 0.1}
+            metalness={back ? 0.74 : 1}
+            emissive={COLORS.GOLD_DEEP}
+            emissiveMap={back?.map ?? null}
+            emissiveIntensity={back ? 0.32 : 0}
+          />
         </mesh>
       </group>
     </group>

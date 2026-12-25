@@ -2,12 +2,35 @@ import { useMemo, useRef, useLayoutEffect } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { TREE_CONFIG as tree, COLORS } from '../constants'
-import { getSpherePos, getOrnamentPos } from '../utils'
+import { getSpherePos, getOrnamentPos, prints } from '../utils'
 import type { Transition } from '../types'
 
-// Retain the original gold/red cone and the surrounding field of lights.
-// Instance data only changes during the transition. A sphere needs no quaternion.
-export default function Ornaments({ progress, dim, reduce }: Transition & { dim: boolean; reduce: boolean }) {
+interface Props extends Transition {
+  dim: boolean
+  reduce: boolean
+  breath: THREE.Uniform<number>
+}
+
+// Compare spheres with nearby prints in camera space, in units of paper
+// height. Only shrink foreground ornaments as they cross a print.
+function clearance(center: THREE.Vector3, radius: number, cards: THREE.Vector3[]) {
+  if (center.z >= 0) return 0
+  let size = 1
+  for (const card of cards) {
+    if (center.z + radius < card.z) continue
+    const ratio = card.z / center.z
+    const dx = center.x * ratio - card.x
+    const dy = center.y * ratio - card.y
+    const falloff = 1.28 + radius * ratio
+    const d2 = dx * dx + dy * dy
+    if (d2 < falloff * falloff) {
+      size = Math.min(size, THREE.MathUtils.smoothstep(Math.sqrt(d2), 0.96, falloff))
+    }
+  }
+  return size
+}
+
+export default function Ornaments({ progress, dim, reduce, breath }: Props) {
   const balls = useRef<THREE.InstancedMesh>(null)
   const lights = useRef<THREE.InstancedMesh>(null)
   const last = useRef(-1)
@@ -17,30 +40,31 @@ export default function Ornaments({ progress, dim, reduce }: Transition & { dim:
     () => (shader: THREE.WebGLProgramParametersWithUniforms) => {
       shader.uniforms.uOpen = open
       shader.uniforms.uBrightness = brightness
+      shader.uniforms.uBreath = breath
       shader.fragmentShader =
-        'uniform float uBrightness;\n' +
+        'uniform float uBrightness, uBreath;\n' +
         shader.fragmentShader.replace(
           '#include <opaque_fragment>',
-          'outgoingLight *= uBrightness;\n#include <opaque_fragment>',
+          'outgoingLight *= uBrightness * (1. + .13 * uBreath);\n#include <opaque_fragment>',
         )
       shader.vertexShader =
-        'uniform float uOpen;\n' +
+        'uniform float uOpen, uBreath;\n' +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
           `
     #include <begin_vertex>
     vec3 center=(modelViewMatrix*instanceMatrix[3]).xyz;
-    // Reserve the middle for the strand and limit very near spheres.
-    float depth=max(.01, -center.z);
-    vec2 offset=center.xy*(-modelViewMatrix[3].z/depth);
-    float edge=smoothstep(6.3, 11.0, length(offset+vec2(0.,1.1)));
-    float distant=smoothstep(0., 9., depth+modelViewMatrix[3].z);
-    float scale=mix(.14*distant,.84,edge);
-    transformed*=mix(1., min(scale, depth*.072), uOpen);
+    // Let the distant ornaments fill the scene, even behind the wire.
+    float depth = max(.01, -center.z);
+    vec2 offset = center.xy * (-modelViewMatrix[3].z / depth);
+    float middle = 1. - smoothstep(3.8, 8.8, length(offset + vec2(0., 1.)));
+    float front = 1. - smoothstep(-4., 0., depth + modelViewMatrix[3].z);
+    float scale = .91 - middle * (.18 + .28 * front);
+    transformed *= mix(1., min(scale, depth * .1), uOpen) * (1. + .012 * uBreath);
    `,
         )
     },
-    [open, brightness],
+    [open, brightness, breath],
   )
   const data = useMemo(() => {
     const phase = Math.random() * Math.PI * 2
@@ -69,7 +93,15 @@ export default function Ornaments({ progress, dim, reduce }: Transition & { dim:
         weight: 0.5 + t * 0.5,
       }
     })
-    return { decorations, bulbs, matrix: new THREE.Matrix4(), position: new THREE.Vector3() }
+    return {
+      decorations,
+      bulbs,
+      matrix: new THREE.Matrix4(),
+      position: new THREE.Vector3(),
+      view: new THREE.Matrix4(),
+      center: new THREE.Vector3(),
+      cards: prints.map(() => new THREE.Vector3()),
+    }
   }, [])
   useLayoutEffect(() => {
     const color = new THREE.Color()
@@ -79,21 +111,32 @@ export default function Ornaments({ progress, dim, reduce }: Transition & { dim:
     balls.current!.instanceColor!.needsUpdate = true
     last.current = -1
   }, [data])
-  useFrame((_, dt) => {
+  useFrame(({ camera }, dt) => {
     const target = dim ? 0.1 : 1
     if (brightness.value !== target) {
       const value = THREE.MathUtils.damp(brightness.value, target, 9, dt)
       brightness.value = reduce || Math.abs(value - target) < 0.001 ? target : value
     }
     const p = progress.current
-    if (last.current === p) return
+    // The slow light cycle alone never rewrites the instance buffers.
+    const view = camera.matrixWorldInverse
+    if (last.current === p && (p === 1 || data.view.equals(view))) return
     last.current = p
     open.value = 1 - THREE.MathUtils.smoothstep(p, 0, 0.93)
+    if (open.value > 0 && !data.view.equals(view)) {
+      data.view.copy(view)
+      prints.forEach(({ center }, i) => data.cards[i].copy(center).applyMatrix4(view))
+    }
     function update(mesh: THREE.InstancedMesh, list: typeof data.bulbs) {
       list.forEach(({ pos, chaos, radius, weight }, i) => {
         const mix = THREE.MathUtils.smoothstep(p + (weight - 1) * p * (1 - p), 0, 1)
         data.position.lerpVectors(chaos, pos, mix)
-        mesh.setMatrixAt(i, data.matrix.makeScale(radius, radius, radius).setPosition(data.position))
+        let size = radius
+        if (open.value > 0) {
+          data.center.copy(data.position).applyMatrix4(view)
+          size *= THREE.MathUtils.lerp(1, clearance(data.center, radius, data.cards), open.value)
+        }
+        mesh.setMatrixAt(i, data.matrix.makeScale(size, size, size).setPosition(data.position))
       })
       mesh.instanceMatrix.needsUpdate = true
     }
