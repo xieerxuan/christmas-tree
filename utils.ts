@@ -11,12 +11,19 @@ export const getSpherePos = (radius: number) => {
   )
 }
 
-export const getRedOrnamentPos = (height: number, radius: number) => {
-  // Density weighted towards bottom: yNormal bias
-  const yNormal = 1.0 - Math.pow(Math.random(), 0.5)
+export const getOrnamentPos = (
+  height: number,
+  radius: number,
+  i: number,
+  count: number,
+  phase: number,
+) => {
+  // Equal-area samples with a little jitter retain the original density
+  // towards the base without leaving large holes when the page reloads.
+  const yNormal = 1 - Math.sqrt((i + 0.18 + Math.random() * 0.64) / count)
   const y = yNormal * height
   const rAtY = (1 - yNormal) * radius
-  const theta = Math.random() * Math.PI * 2
+  const theta = phase + i * Math.PI * (3 - Math.sqrt(5)) + (Math.random() - 0.5) * 0.245
 
   return {
     pos: new THREE.Vector3(rAtY * Math.cos(theta), y - 7.5 + Math.random(), rAtY * Math.sin(theta)),

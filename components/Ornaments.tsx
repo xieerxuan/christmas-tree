@@ -2,7 +2,7 @@ import { useMemo, useRef, useLayoutEffect } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { TREE_CONFIG as tree, COLORS } from '../constants'
-import { getSpherePos, getSpiralPathPos, getRedOrnamentPos } from '../utils'
+import { getSpherePos, getSpiralPathPos, getOrnamentPos } from '../utils'
 import type { Transition } from '../types'
 
 // Retain the original gold/red cone and the surrounding field of lights.
@@ -32,9 +32,16 @@ export default function Ornaments({ progress }: Transition) {
     [open],
   )
   const data = useMemo(() => {
+    const phase = Math.random() * Math.PI * 2
     const decorations = Array.from({ length: tree.GOLD_COUNT + tree.RED_COUNT }, (_, i) => {
-      const { pos, yNormal } = getRedOrnamentPos(tree.HEIGHT, tree.RADIUS * 0.95)
       const gold = i < tree.GOLD_COUNT
+      const { pos, yNormal } = getOrnamentPos(
+        tree.HEIGHT,
+        tree.RADIUS * 0.95,
+        gold ? i : i - tree.GOLD_COUNT,
+        gold ? tree.GOLD_COUNT : tree.RED_COUNT,
+        gold ? phase : phase + 1.17,
+      )
       const radius = gold
         ? (1 - yNormal) * 0.2 + 0.2 + Math.random() * 0.3
         : (1 - yNormal) * 0.4 + 0.3 + Math.random() * 0.1
