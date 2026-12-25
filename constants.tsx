@@ -1,29 +1,34 @@
+
+import * as THREE from 'three';
+
 export const COLORS = {
+  EMERALD: '#004d33',
   GOLD_BRIGHT: '#ffd700',
   GOLD_DEEP: '#b8860b',
   GOLD_HIGHLIGHT: '#fff8e1',
   RICH_RED: '#b22222',
-}
+  CHAMPAGNE: '#f7e7ce',
+};
+
 export const TREE_CONFIG = {
   HEIGHT: 12,
   RADIUS: 5.5,
-  GOLD_COUNT: 200,
-  RED_COUNT: 40,
+  FOLIAGE_COUNT: 0, // Increased for a more "solid" look
+  ORNAMENT_BALL_COUNT: 130,
   LIGHTS_COUNT: 300,
   CHAOS_SPHERE_RADIUS: 20,
-}
+};
+
 export const PHOTO_RESOURCES = Array.from(
   { length: 17 },
-  (_, i) => import.meta.env.BASE_URL + 'prints/' + (245 + i),
-)
-export const MESSAGES = [
-  'Merry Christmas\n& Happy New Year!',
-  'To Wendy:\n愿岁岁常相见',
-  '平安喜乐\n万事胜意',
-  'Best Wishes\nFor You',
-  '圣诞快乐\n天天开心',
-  'I wish you every success!',
-  '爱生活，\n爱文麟！',
-  '特别鸣谢你\n制造更欢乐的我',
-  "You're my\nmy\nmy\nmy\nLOVER!!!!",
-]
+  (_, i) => import.meta.env.BASE_URL + 'prints/' + (245 + i) + '.webp'
+);
+
+export const createGoldMaterial = () => new THREE.MeshStandardMaterial({
+  color: COLORS.GOLD_BRIGHT,
+  metalness: 1,
+  roughness: 0.1,
+  emissive: COLORS.GOLD_DEEP,
+  emissiveIntensity: 0.2,
+});
+

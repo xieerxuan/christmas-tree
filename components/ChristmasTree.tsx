@@ -1,63 +1,54 @@
-import { useEffect, useRef } from 'react'
-import { useFrame, useLoader } from '@react-three/fiber'
-import { Line } from '@react-three/drei'
-import * as THREE from 'three'
-import Ornaments from './Ornaments'
-import Polaroid from './Polaroid'
-import Star from './Star'
-import { prints, strand } from '../utils'
+import React, { useMemo, useState } from 'react';
+import Foliage from './Foliage';
+import Ornaments from './Ornaments';
+import Polaroid from './Polaroid';
+import Star from './Star';
+import { Vector3 } from 'three';
+import GoldWire from './GoldWire';
+import { PHOTO_RESOURCES } from '../constants';
 
-interface Props {
-  formed: boolean
-  reduce: boolean
-  selected: number | null
-  select(index: number | null): void
-  ready(): void
+interface ChristmasTreeProps {
+  progress: number;
 }
 
-const thumbnails = prints.map(({ url }) => url + '-small.webp')
-// Static changes in the angle of the wire catch the light unevenly.
-const wireColors = strand.map((point) => {
-  const sheen = 0.82 + 0.16 * Math.sin(point.x * 1.9 + point.z) + 0.1 * Math.cos(point.y * 3.5)
-  return new THREE.Color(1.8, 0.91, 0.26).multiplyScalar(sheen)
-})
+const ChristmasTree: React.FC<ChristmasTreeProps> = ({ progress }) => {
+  const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
 
-export default function ChristmasTree({ formed, reduce, selected, select, ready }: Props) {
-  const images = useLoader(THREE.ImageLoader, thumbnails)
-  const progress = useRef(0)
-  useEffect(() => ready(), [ready])
-  useFrame((_, dt) => {
-    const target = Number(formed)
-    if (progress.current === target) return
-    const value = THREE.MathUtils.damp(progress.current, target, -60 * Math.log(0.95), Math.min(dt, 0.1))
-    progress.current = reduce || Math.abs(value - target) < 0.001 ? target : value
-  }, -0.5)
+  const anchors = useMemo(() => PHOTO_RESOURCES.map(() => new Vector3()), []);
+
+  // 处理点击背景取消选中
+  const handleMissed = () => {
+    if (selectedPhotoId !== null) {
+      setSelectedPhotoId(null);
+    }
+  };
+
   return (
-    <group>
+    // onPointerMissed 会在点击未命中任何物体时触发
+    <group onPointerMissed={handleMissed}>
       <Star progress={progress} />
-      <Ornaments progress={progress} dim={selected !== null} />
-      <Line
-        points={strand}
-        vertexColors={wireColors}
-        lineWidth={1.25}
-        transparent
-        opacity={selected === null ? 0.92 : 0.35}
-        depthWrite={false}
-      />
-      {prints.map(({ url, center, rotation }, i) => (
-        <Polaroid
-          key={url}
+
+      <Foliage progress={progress} />
+      
+      <Ornaments progress={progress} />
+      
+      {PHOTO_RESOURCES.map((url, i) => (
+        <Polaroid 
+          key={i} 
+          id={`photo-${i}`}
           url={url}
-          image={images[i]}
+          anchor={anchors[i]}
           index={i}
-          home={center}
-          orientation={rotation}
-          isZoomed={selected === i}
-          dim={selected !== null && selected !== i}
-          reduce={reduce}
-          select={select}
+          total={PHOTO_RESOURCES.length}
+          progress={progress}
+          isZoomed={selectedPhotoId === `photo-${i}`}
+          // onSelect 现在只负责“选中”这个动作，关闭由 onPointerMissed 处理
+          onSelect={() => setSelectedPhotoId(`photo-${i}`)}
         />
       ))}
+      <GoldWire anchors={anchors} progress={progress} dim={selectedPhotoId !== null} />
     </group>
-  )
-}
+  );
+};
+
+export default ChristmasTree;

@@ -1,187 +1,125 @@
-import React, { Suspense, useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
-import { Canvas, useFrame } from '@react-three/fiber'
-import { OrbitControls, Environment, Stars } from '@react-three/drei'
-import ChristmasTree from './components/ChristmasTree'
-import PostProcessing from './components/PostProcessing'
-import Snow from './components/Snow'
-import HandDetector from './components/HandDetector'
-import Music from './components/Music'
-import { Icon } from './components/Icon'
-import { PHOTO_RESOURCES } from './constants'
-import './index.css'
+import React, { useState, Suspense, useEffect } from 'react';
+import { Canvas } from '@react-three/fiber';
+import { OrbitControls, Environment, PerspectiveCamera, Stars } from '@react-three/drei';
+import ChristmasTree from './components/ChristmasTree';
+import PostProcessing from './components/PostProcessing';
+import Snow from './components/Snow';
+import HandDetector from './components/HandDetector'; // <--- 1. 导入
+import Music from './components/Music';
+import { AppState } from './types';
 
-function TreeCamera({ orbit, reading }: { orbit: boolean; reading: boolean }) {
-  const controls = useRef<ComponentRef<typeof OrbitControls>>(null)
+const App: React.FC = () => {
+  const [appState, setAppState] = useState<AppState>(AppState.FORMED);
+  const [musicError, setMusicError] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [isSnowing, setIsSnowing] = useState(false); // <--- 2. 新增下雪状态
 
-  // This OrbitControls version advances per frame. Match the original 0.5
-  // speed at 60 Hz (~two minutes per turn), including on high-refresh screens.
-  useFrame((_, dt) => {
-    const camera = controls.current
-    if (!camera?.enabled) return
-    const ticks = 60 * Math.min(dt, 0.15)
-    camera.autoRotateSpeed = 0.5 * ticks
-    camera.dampingFactor = 1 - 0.95 ** ticks
-  }, -2)
+  useEffect(() => {
+    const target = appState === AppState.FORMED ? 1 : 0;
+    let animationFrame: number;
+    
+    const animate = () => {
+      setProgress(prev => {
+        const diff = target - prev;
+        if (Math.abs(diff) < 0.001) return target;
+        return prev + diff * 0.05;
+      });
+      animationFrame = requestAnimationFrame(animate);
+    };
+    
+    animate();
+    return () => cancelAnimationFrame(animationFrame);
+  }, [appState]);
+
+  useEffect(() => {
+    if (!musicError) return;
+    const timer = window.setTimeout(() => setMusicError(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [musicError]);
+
+  const toggleState = () => {
+    setAppState(prev => prev === AppState.FORMED ? AppState.CHAOS : AppState.FORMED);
+  };
 
   return (
-    <OrbitControls
-      ref={controls}
-      target={[0, -0.42, 0]}
-      enablePan={false}
-      minDistance={10}
-      maxDistance={40}
-      enabled={!reading}
-      autoRotate={orbit && !reading}
-    />
-  )
-}
+    <div className="relative w-full h-screen bg-black overflow-hidden font-['Inter']">
+      {/* Hand Detector Logic */}
+      <HandDetector onSnowChange={setIsSnowing} /> {/* <--- 3. 放置检测器 */}
 
-function App() {
-  const [formed, setFormed] = useState(true)
-  const [loaded, setLoaded] = useState(false)
-  const [selected, select] = useState<number | null>(null)
-  const [camera, setCamera] = useState(false)
-  const [snow, setSnow] = useState(false)
-  const [notice, say] = useState('')
-  const [aspect, resize] = useState(innerWidth / innerHeight)
-  const [hidden, setHidden] = useState(document.hidden)
-  const [reduce, setReduce] = useState(matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const ready = useCallback(() => setLoaded(true), [])
-  const status = useCallback((state: 'ready' | 'error' | 'stop') => {
-    if (state === 'ready') say('向镜头张开手掌，让雪落下')
-    else {
-      setCamera(false)
-      setSnow(false)
-      if (state === 'error') say('手势不可用，可以点击雪花控制下雪')
-    }
-  }, [])
-  const next = (offset: number) =>
-    select((i) => (i === null ? null : (i + offset + PHOTO_RESOURCES.length) % PHOTO_RESOURCES.length))
-  useEffect(() => {
-    const media = matchMedia('(prefers-reduced-motion: reduce)')
-    const motion = () => setReduce(media.matches)
-    const visibility = () => setHidden(document.hidden)
-    const update = () => resize(innerWidth / innerHeight)
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') select(null)
-      if (e.key === 'ArrowRight') next(1)
-      if (e.key === 'ArrowLeft') next(-1)
-    }
-    media.addEventListener('change', motion)
-    window.addEventListener('resize', update)
-    document.addEventListener('visibilitychange', visibility)
-    window.addEventListener('keydown', key)
-    return () => {
-      media.removeEventListener('change', motion)
-      window.removeEventListener('resize', update)
-      document.removeEventListener('visibilitychange', visibility)
-      window.removeEventListener('keydown', key)
-    }
-  }, [])
-  useEffect(() => {
-    if (!notice) return
-    const t = setTimeout(() => say(''), 3200)
-    return () => clearTimeout(t)
-  }, [notice])
-  const small = aspect < 0.81
-  const fov = Math.max(60, (Math.atan(0.316 / aspect) * 360) / Math.PI)
-  return (
-    <main data-loaded={loaded} data-view={formed ? 'tree' : 'chaos'}>
-      <header>
-        <h1 lang="en">Merry Christmas</h1>
-        <p>TO WENDY</p>
-      </header>
       <div className="tools">
-        <Music error={() => say('音乐加载失败，请重试')} />
-        <button
-          className="round"
-          title="切换落雪"
-          aria-label="切换落雪"
-          aria-pressed={snow}
-          onClick={() => {
-            setCamera(false)
-            setSnow(!snow)
-          }}
+        <Music error={() => setMusicError(true)} />
+      </div>
+      <span role="status">{musicError ? '音乐加载失败，请重试' : ''}</span>
+      <div className="absolute top-0.5 left-0 w-full p-8 z-1000 pointer-events-none flex flex-col items-center">
+          {/* 修改后的标题代码 */}
+        <h1 className="relative text-5xl md:text-7xl font-['Great_Vibes'] mb-6">
+          {/* 确保渐变覆盖整个文本区域 */}
+          <span className="text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 via-yellow-200 to-yellow-500 bg-[length:200%] bg-left animate-bg-scroll">
+            Merry Christmas 
+          </span>
+          {/* 添加发光阴影层防止边缘黑色溢出 */}
+          <span className="absolute inset-0 text-yellow-200/30 filter blur-md -z-10">
+            Merry Christmas 
+          </span>
+        </h1>
+        <p className=" font-['Pacifico'] text-yellow-200/60 tracking-[0.3em] uppercase text-xs mb-8">
+          TO WENDY
+        </p>
+      </div>
+
+      <div className="absolute bottom-12 left-0 w-full z-10 flex justify-center">
+        <button 
+          onClick={toggleState}
+          className={`group relative px-12 py-4 rounded-full border border-yellow-500/40 transition-all duration-700 overflow-hidden ${appState === AppState.FORMED ? 'bg-yellow-600/90 text-black shadow-[0_0_30px_rgba(202,138,4,0.5)]' : 'bg-black/60 text-yellow-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] hover:border-yellow-500'}`}
         >
-          <Icon name="snow" />
-        </button>
-        <button
-          className="round"
-          title={camera ? '关闭摄像头' : '开启摄像头，张开手掌下雪'}
-          aria-label={camera ? '关闭摄像头' : '开启摄像头，张开手掌下雪'}
-          aria-pressed={camera}
-          onClick={() => {
-            setCamera(!camera)
-            setSnow(false)
-            say(camera ? '已关闭摄像头' : '手势落雪 · 画面仅在本机识别')
-          }}
-        >
-          <Icon name="hand" />
+          <span className="relative z-10 font-bold tracking-widest text-sm uppercase">
+            {appState === AppState.FORMED ? '✨ Release Chaos ✨' : '🎄 Form the Tree 🎄'}
+          </span>
+          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000" />
         </button>
       </div>
-      {camera && <HandDetector onStatus={status} onSnowChange={setSnow} />}
-      <span role="status">{notice}</span>
-      <i className="corner tl" />
-      <i className="corner br" />
-      {!loaded && <div className="loading">✧</div>}
-      <Canvas
-        dpr={[1, small ? 1.5 : 1.7]}
-        camera={{ position: [0, 5, 22], fov, near: 0.1, far: 250 }}
-        gl={{ antialias: false, alpha: false }}
-        frameloop={hidden ? 'never' : 'always'}
-        onPointerMissed={() => select(null)}
+
+      {/* Decorative Corner Elements */}
+      <div className="absolute top-8 left-8 border-l border-t border-yellow-500/30 w-16 h-16 pointer-events-none" />
+      <div className="absolute bottom-8 right-8 border-r border-b border-yellow-500/30 w-16 h-16 pointer-events-none" />
+
+      {/* 3D Scene */}
+      <Canvas 
+        shadows 
+        dpr={[1, 2]}
+        style={{ position: 'relative', zIndex: 0 }}
       >
         <Suspense fallback={null}>
-          <TreeCamera orbit={!formed && !reduce} reading={selected !== null} />
+          <PerspectiveCamera makeDefault position={[0, 5, 22]} fov={60} />
+          <OrbitControls 
+            enablePan={false} 
+            minDistance={10} 
+            maxDistance={40} 
+            autoRotate={appState === AppState.CHAOS} 
+            autoRotateSpeed={0.5}
+          />
+          
           <ambientLight intensity={0.2} />
           <pointLight position={[10, 10, 10]} intensity={2} color="#ffd700" />
           <pointLight position={[-10, 5, -10]} intensity={1} color="#ffffff" />
-          <Stars
-            radius={100}
-            depth={50}
-            count={small ? 3200 : 5000}
-            factor={4}
-            saturation={0}
-            fade
-            speed={reduce ? 0 : 1}
-          />
+          
+          <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />
           <Environment files={import.meta.env.BASE_URL + 'st_fagans_interior_1k.hdr'} />
-          <ChristmasTree
-            formed={formed}
-            reduce={reduce}
-            selected={selected}
-            select={select}
-            ready={ready}
-          />
-          <Snow active={snow} />
-          <PostProcessing compact={small} reading={selected !== null} />
+          
+          <ChristmasTree progress={progress} />
+          
+          {/* 4. 传递 active 状态 */}
+          <Snow active={isSnowing} />
+          
+          <PostProcessing />
         </Suspense>
       </Canvas>
-      {selected === null ? (
-        <button className="action" disabled={!loaded} onClick={() => setFormed(!formed)}>
-          <span aria-hidden="true">✦</span>
-          {formed ? 'Release Chaos' : 'Form the Tree'}
-          <span aria-hidden="true">✦</span>
-        </button>
-      ) : (
-        <div className="viewer">
-          <button className="round" aria-label="上一张" onClick={() => next(-1)}>
-            <Icon name="prev" />
-          </button>
-          <button className="close" onClick={() => select(null)} aria-label="关闭照片">
-            {selected + 1} / {PHOTO_RESOURCES.length}　×
-          </button>
-          <button className="round" aria-label="下一张" onClick={() => next(1)}>
-            <Icon name="next" />
-          </button>
-        </div>
-      )}
-      <footer>
-        {selected === null
-          ? '拖动旋转 · 轻点照片放大'
-          : '轻点照片翻面 · 点击空白处返回'}
-      </footer>
-    </main>
-  )
-}
-export default App
+
+      <div className="absolute bottom-4 left-0 w-full text-center text-[10px] text-yellow-500/30 uppercase tracking-[0.2em] pointer-events-none">
+        Exquisite Craftsmanship &bull; Interactive 3D Experience &bull; &copy; 2024
+      </div>
+    </div>
+  );
+};
+
+export default App;
