@@ -51,9 +51,16 @@ function behindPrints(position: THREE.Vector3, radius: number) {
 export const getSpherePos = (radius: number) =>
   new THREE.Vector3().randomDirection().multiplyScalar(Math.sqrt(Math.random()) * radius)
 
-// Equal areas along the cone, with a little variation in the surface.
-export function getOrnamentPos(t: number, angle: number, size: number, light = false) {
-  const r = tree.RADIUS * t * 0.95 + (light ? 0.48 : 0)
-  const y = 5.65 - tree.HEIGHT * t + (Math.random() - 0.5) * 0.24
+export function getOrnamentPos(t: number, size: number) {
+  const angle = Math.random() * 2 * Math.PI
+  const r = tree.RADIUS * 0.95 * t
+  const y = (1 - t) * tree.HEIGHT - 7.5 + Math.random()
   return behindPrints(new THREE.Vector3(r * Math.cos(angle), y, r * Math.sin(angle)), size)
+}
+
+export function getLightPos(fraction: number) {
+  const t = fraction * Math.sqrt(Math.random())
+  const angle = 2 * Math.PI * t * 10
+  const r = tree.RADIUS * 1.02 * (1 - t) + 0.5
+  return new THREE.Vector3(r * Math.cos(angle), t * tree.HEIGHT - 7.5, r * Math.sin(angle))
 }

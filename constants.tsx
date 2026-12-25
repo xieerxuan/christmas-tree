@@ -1,8 +1,8 @@
 export const COLORS = {
-  GOLD_BRIGHT: '#ffc052',
+  GOLD_BRIGHT: '#ffd700',
   GOLD_DEEP: '#b8860b',
-  GOLD_HIGHLIGHT: '#ffe4ad',
-  RICH_RED: '#ba1b2c',
+  GOLD_HIGHLIGHT: '#fff8e1',
+  RICH_RED: '#b22222',
 }
 export const TREE_CONFIG = {
   HEIGHT: 12,
@@ -10,7 +10,7 @@ export const TREE_CONFIG = {
   GOLD_COUNT: 200,
   RED_COUNT: 40,
   LIGHTS_COUNT: 300,
-  CHAOS_SPHERE_RADIUS: 16.5,
+  CHAOS_SPHERE_RADIUS: 20,
 }
 export const PHOTO_RESOURCES = Array.from(
   { length: 17 },

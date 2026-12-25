@@ -133,9 +133,9 @@ function App() {
       >
         <Suspense fallback={null}>
           <TreeCamera orbit={!formed && !reduce} reading={selected !== null} />
-          <ambientLight intensity={0.23} />
-          <pointLight position={[10, 10, 10]} intensity={2.5} color="#ffd700" />
-          <pointLight position={[-10, 5, -10]} intensity={1.25} color="#ffffff" />
+          <ambientLight intensity={0.2} />
+          <pointLight position={[10, 10, 10]} intensity={2} color="#ffd700" />
+          <pointLight position={[-10, 5, -10]} intensity={1} color="#ffffff" />
           <Stars
             radius={100}
             depth={50}

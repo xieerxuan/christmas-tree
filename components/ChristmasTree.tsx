@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { useFrame, useLoader } from '@react-three/fiber'
 import { Line } from '@react-three/drei'
 import * as THREE from 'three'
@@ -24,27 +24,19 @@ const wireColors = strand.map((point) => {
 
 export default function ChristmasTree({ formed, reduce, selected, select, ready }: Props) {
   const images = useLoader(THREE.ImageLoader, thumbnails)
-  const wire = useRef<ComponentRef<typeof Line>>(null)
-  const breath = useRef(new THREE.Uniform(new THREE.Vector2())).current
   const progress = useRef(0)
   useEffect(() => ready(), [ready])
-  useFrame(({ clock }, dt) => {
-    // One six-second pulse for the whole scene. Each ball has its own delay.
-    const phase = (clock.elapsedTime * Math.PI) / 3
-    if (reduce) breath.value.set(0, 0)
-    else breath.value.set(Math.sin(phase), Math.cos(phase))
-    wire.current!.material.color.setScalar(1 + 0.24 * breath.value.x)
+  useFrame((_, dt) => {
     const target = Number(formed)
     if (progress.current === target) return
-    const value = THREE.MathUtils.damp(progress.current, target, 3.6, Math.min(dt, 0.1))
+    const value = THREE.MathUtils.damp(progress.current, target, -60 * Math.log(0.95), Math.min(dt, 0.1))
     progress.current = reduce || Math.abs(value - target) < 0.001 ? target : value
   }, -0.5)
   return (
     <group>
       <Star progress={progress} />
-      <Ornaments progress={progress} dim={selected !== null} reduce={reduce} breath={breath} />
+      <Ornaments progress={progress} dim={selected !== null} />
       <Line
-        ref={wire}
         points={strand}
         vertexColors={wireColors}
         lineWidth={1.25}
