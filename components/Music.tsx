@@ -7,7 +7,7 @@ export default function Music({ error }: { error(): void }) {
   const wanted = useRef(false)
   const play = () => {
     const el = track.current!
-    el.volume = 0.55
+    el.volume = 0.44
     el.play().catch(() => {
       if (wanted.current && !document.hidden) {
         wanted.current = false
@@ -29,7 +29,7 @@ export default function Music({ error }: { error(): void }) {
     <>
       <audio
         ref={track}
-        src={import.meta.env.BASE_URL + 'snowfall.mp3'}
+        src={import.meta.env.BASE_URL + 'silent-night.mp3'}
         preload="none"
         loop
         onPlaying={() => setPlaying(true)}
@@ -39,7 +39,7 @@ export default function Music({ error }: { error(): void }) {
         className="round music"
         aria-label={title}
         aria-pressed={playing}
-        title={title}
+        title={title + ' · 平安夜'}
         onClick={() => {
           wanted.current = !wanted.current
           if (wanted.current) play()

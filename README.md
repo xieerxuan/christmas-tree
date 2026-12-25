@@ -2,9 +2,9 @@
 
 [打开圣诞树](https://xieerxuan.github.io/christmas-tree/)
 
-拖动旋转，滚轮或双指缩放。点「展开照片」沿一串灯查看 17 张拍立得。点开照片后，轻点翻面，左右滑动或按方向键换图，按 Esc 或点空白处返回。
+拖动改变观察角度，滚轮或双指缩放。点 **Release Chaos** 让金球散开，17 张拍立得会沿着一条三维螺旋线展开。点照片放大，再点一次翻面，点空白处或按 Esc 返回。左右按钮和方向键可以切换照片。点 **Form the Tree** 重新聚成圣诞树。
 
-右上角的音符控制原创配乐《Snowfall》，雪花切换落雪。点手掌并确认开启摄像头后，张开手掌即可让雪落下。手势模型按需从 jsDelivr 和 Google Storage 加载，画面在本地处理。离开标签页会停止摄像头。
+右上角的音符控制《平安夜》，雪花切换落雪。点手掌并允许使用摄像头后，向镜头张开手掌即可让雪落下。手势模型按需从 jsDelivr 和 Google Storage 加载，画面在本地处理。离开标签页会停止摄像头。
 
 ## 开发与发布
 
@@ -13,11 +13,11 @@
 - `npm run build` 先检查 TypeScript 类型，再将静态文件输出到 `dist/`。
 - `npm run preview` 可在本地检查生成的网站。
 - `npm run deploy` 将生产构建推送到 `gh-pages`。GitHub Pages 从这个分支的根目录发布。源码保存在 `main`。
-- `album.ts` 定义照片顺序、祝福语、相册布局和树上的螺旋线。`scene/` 负责 WebGL 场景，`components/` 负责浏览与交互。
+- 页面使用 React Three Fiber、Three.js 和 WebGL 2。`constants.tsx` 定义照片和留言，`components/ChristmasTree.tsx` 管理树形与展开状态以及空间连线。
 
-## 资源维护
+## 资源
 
-- 原照片和字体保留在 `originals/`，不随网站构建。网站使用 `public/prints/` 中的 WebP。替换照片时请按 EXIF 转正，导出长边 320 像素的 `编号-small.webp` 与长边不超过 1800 像素的 `编号.webp`，保留宽高比。
-- 书法字体按页面现有文字做了子集化。增加文字时可从 `originals/fonts/` 重新导出对应 WOFF2，其他字符由系统字体显示。
-- `public/snowfall.mp3` 是带交叉淡化的循环版本，点击音乐按钮才加载。
-- 不支持 WebGL 2 的设备直接显示相册。系统开启「减少动态效果」后，页面停止自动旋转并跳过转场。
+- 原照片和字体保留在 `originals/`。替换照片时请按 EXIF 转正，导出长边 320 像素的 `编号-small.webp` 与长边不超过 1800 像素的 `编号.webp`，保留宽高比，放入 `public/prints/`。
+- 手写字体按现有文字做了子集化。增加文字时可从 `originals/fonts/` 重新导出 WOFF2。Pacifico 字体授权见 `public/fonts/Pacifico-OFL.txt`。
+- 环境光使用原有 Drei 的 [lobby 贴图](https://raw.githack.com/pmndrs/drei-assets/456060a26bbeb8fdf79326f224b6d99b8bcce736/hdri/st_fagans_interior_1k.hdr)，随页面部署。
+- `public/silent-night.mp3` 为 Franz Xaver Gruber 的《平安夜》，据 J. Freeman Young 编《Carols for Christmas Tide》（纽约，1859 年）[第 1 首乐谱](https://www.hymnsandcarolsofchristmas.com/Hymns_and_Carols/Images/JF_Young/C-Tide-03-High.jpg) 演奏，使用钢琴和钢片琴音色。

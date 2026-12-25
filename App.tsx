@@ -1,207 +1,166 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { galleryLayout } from './album'
-import { Sky } from './components/Sky'
-import { Prints, Viewer } from './components/Polaroids'
-import { Icon } from './components/Icon'
+import React, { Suspense, useCallback, useEffect, useState } from 'react'
+import { Canvas } from '@react-three/fiber'
+import { OrbitControls, Environment, Stars } from '@react-three/drei'
+import ChristmasTree from './components/ChristmasTree'
+import PostProcessing from './components/PostProcessing'
+import Snow from './components/Snow'
 import HandDetector from './components/HandDetector'
 import Music from './components/Music'
-import type { mount, View } from './scene/stage'
+import { Icon } from './components/Icon'
+import { PHOTO_RESOURCES } from './constants'
 import './index.css'
 
-export default function App() {
-  const stage = useRef<HTMLDivElement>(null)
-  const canvas = useRef<HTMLCanvasElement>(null)
-  const engine = useRef<ReturnType<typeof mount>>(null)
-  const [layout, setLayout] = useState(() => galleryLayout(innerWidth, innerHeight * 0.7))
-  const [expanded, setExpanded] = useState(false)
-  const [ready, setReady] = useState(false)
-  const [fallback, setFallback] = useState(false)
-  const [snow, setSnow] = useState(!matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const [palm, setPalm] = useState(false)
-  const [confirmCamera, showCameraInfo] = useState(false)
-  const [gesture, setGesture] = useState<'loading' | 'ready' | 'off'>('off')
+function App() {
+  const [formed, setFormed] = useState(true)
+  const [loaded, setLoaded] = useState(false)
   const [selected, select] = useState<number | null>(null)
-  const [note, notify] = useState('')
+  const [camera, setCamera] = useState(false)
+  const [snow, setSnow] = useState(false)
+  const [notice, say] = useState('')
+  const [aspect, resize] = useState(innerWidth / innerHeight)
+  const [hidden, setHidden] = useState(document.hidden)
   const [reduce, setReduce] = useState(matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const view = useRef<View>({ expanded, snow, paused: false, reduce, layout })
-  const activeSnow = gesture === 'ready' ? palm : snow
-  const album = expanded || fallback
-
-  useLayoutEffect(() => {
-    Object.assign(view.current, {
-      layout,
-      expanded: album,
-      snow: activeSnow,
-      paused: selected !== null,
-      reduce,
-    })
-    engine.current?.refresh()
-    if (fallback) {
-      stage.current!.querySelectorAll<HTMLButtonElement>('.print').forEach((el, i) => {
-        const { x, y, tilt } = layout.slots[i]
-        el.style.cssText = `opacity:1; visibility:visible; transform:translate(${x}px,${y}px) rotate(${tilt}deg) scale(${layout.size / 100}) translateX(-50%)`
-      })
+  const ready = useCallback(() => setLoaded(true), [])
+  const status = useCallback((state: 'ready' | 'error' | 'stop') => {
+    if (state === 'ready') say('向镜头张开手掌，让雪落下')
+    else {
+      setCamera(false)
+      setSnow(false)
+      if (state === 'error') say('手势不可用，可以点击雪花控制下雪')
     }
-  }, [layout, album, activeSnow, selected, reduce, fallback])
-
+  }, [])
+  const next = (offset: number) =>
+    select((i) => (i === null ? null : (i + offset + PHOTO_RESOURCES.length) % PHOTO_RESOURCES.length))
   useEffect(() => {
     const media = matchMedia('(prefers-reduced-motion: reduce)')
-    function motion() {
-      setReduce(media.matches)
+    const motion = () => setReduce(media.matches)
+    const visibility = () => setHidden(document.hidden)
+    const update = () => resize(innerWidth / innerHeight)
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') select(null)
+      if (e.key === 'ArrowRight') next(1)
+      if (e.key === 'ArrowLeft') next(-1)
     }
     media.addEventListener('change', motion)
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect
-      setLayout(galleryLayout(width, height))
-    })
-    observer.observe(stage.current!)
+    window.addEventListener('resize', update)
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('keydown', key)
     return () => {
-      observer.disconnect()
       media.removeEventListener('change', motion)
+      window.removeEventListener('resize', update)
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('keydown', key)
     }
   }, [])
   useEffect(() => {
-    if (fallback) return
-    let cancelled = false
-    function fail() {
-      if (!cancelled) {
-        setFallback(true)
-        notify('当前设备无法显示 3D，已打开相册')
-      }
-    }
-    import('./scene/stage')
-      .then(({ mount }) => {
-        if (!cancelled) {
-          engine.current = mount(canvas.current!, stage.current!, view.current, fail)
-          setReady(true)
-        }
-      })
-      .catch(fail)
-    return () => {
-      cancelled = true
-      engine.current?.dispose()
-      engine.current = null
-    }
-  }, [fallback])
-  useEffect(() => {
-    if (!note) return
-    const handle = setTimeout(() => notify(''), 3200)
-    return () => clearTimeout(handle)
-  }, [note])
-  const gestureStatus = useCallback((status: 'ready' | 'error' | 'stop') => {
-    setGesture(status === 'ready' ? 'ready' : 'off')
-    if (status === 'error') notify('手势不可用，轻点雪花即可控制下雪')
-    if (status === 'ready') notify('向镜头张开手掌，让雪落下')
-  }, [])
-  const hand = gesture !== 'off'
-  const controls = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!confirmCamera) return
-    function dismiss(e: PointerEvent) {
-      if (!controls.current?.contains(e.target as Node)) showCameraInfo(false)
-    }
-    function escape(e: KeyboardEvent) {
-      if (e.key === 'Escape') showCameraInfo(false)
-    }
-    document.addEventListener('pointerdown', dismiss)
-    document.addEventListener('keydown', escape)
-    return () => {
-      document.removeEventListener('pointerdown', dismiss)
-      document.removeEventListener('keydown', escape)
-    }
-  }, [confirmCamera])
+    if (!notice) return
+    const t = setTimeout(() => say(''), 3200)
+    return () => clearTimeout(t)
+  }, [notice])
+  const small = aspect < 0.81
+  const fov = Math.max(60, (Math.atan(0.316 / aspect) * 360) / Math.PI)
   return (
-    <main className={album ? 'album' : 'formed'}>
-      <Sky />
-      <canvas aria-hidden="true" ref={canvas} />
-      <div className="controls" ref={controls}>
-        <Music error={() => notify('音乐加载失败，请再试一次')} />
-        {!fallback && (
-          <>
-            <button
-              className="round"
-              title={activeSnow ? '关闭落雪' : '开启落雪'}
-              aria-label={activeSnow ? '关闭落雪' : '开启落雪'}
-              aria-pressed={activeSnow}
-              onClick={() => {
-                setSnow(!activeSnow)
-                setGesture('off')
-                showCameraInfo(false)
-              }}
-            >
-              <Icon name="snow" />
-            </button>
-            <button
-              className={'round ' + (gesture === 'loading' ? 'pending' : '')}
-              title={hand ? '关闭摄像头' : '手势落雪 · 启用摄像头'}
-              aria-pressed={hand}
-              aria-label={hand ? '关闭摄像头' : '启用摄像头，张开手掌下雪'}
-              onClick={() => {
-                if (hand) {
-                  setGesture('off')
-                  notify('已关闭摄像头')
-                } else showCameraInfo(!confirmCamera)
-              }}
-            >
-              <Icon name="hand" />
-            </button>
-            {confirmCamera && (
-              <div className="camera-info">
-                <p>向镜头张开手掌就会下雪。画面只在本机识别，不会上传或保存。</p>
-                <div>
-                  <button onClick={() => showCameraInfo(false)}>取消</button>
-                  <button
-                    onClick={() => {
-                      showCameraInfo(false)
-                      setPalm(false)
-                      setGesture('loading')
-                      notify('正在开启手势落雪…')
-                    }}
-                  >
-                    开启摄像头
-                  </button>
-                </div>
-              </div>
-            )}
-          </>
-        )}
-      </div>
-      {hand && !fallback && <HandDetector onSnowChange={setPalm} onStatus={gestureStatus} />}
+    <main data-loaded={loaded} data-view={formed ? 'tree' : 'chaos'}>
       <header>
         <h1 lang="en">Merry Christmas</h1>
-        <div className="to" lang="en">
-          <i />
-          To Wendy
-          <i />
-        </div>
+        <p>TO WENDY</p>
       </header>
-      <div
-        ref={stage}
-        className="stage"
-        role="group"
-        aria-label={album ? '拍立得相册' : '可旋转的圣诞树'}
+      <div className="tools">
+        <Music error={() => say('音乐加载失败，请重试')} />
+        <button
+          className="round"
+          title="切换落雪"
+          aria-label="切换落雪"
+          aria-pressed={snow}
+          onClick={() => {
+            setCamera(false)
+            setSnow(!snow)
+          }}
+        >
+          <Icon name="snow" />
+        </button>
+        <button
+          className="round"
+          title={camera ? '关闭摄像头' : '开启摄像头，张开手掌下雪'}
+          aria-label={camera ? '关闭摄像头' : '开启摄像头，张开手掌下雪'}
+          aria-pressed={camera}
+          onClick={() => {
+            setCamera(!camera)
+            setSnow(false)
+            say(camera ? '已关闭摄像头' : '手势落雪 · 画面仅在本机识别')
+          }}
+        >
+          <Icon name="hand" />
+        </button>
+      </div>
+      {camera && <HandDetector onStatus={status} onSnowChange={setSnow} />}
+      <span role="status">{notice}</span>
+      <i className="corner tl" />
+      <i className="corner br" />
+      {!loaded && <div className="loading">✧</div>}
+      <Canvas
+        dpr={[1, small ? 1.5 : 1.7]}
+        camera={{ position: [0, 5, 22], fov, near: 0.1, far: 250 }}
+        gl={{ antialias: false, alpha: false }}
+        frameloop={hidden ? 'never' : 'always'}
+        onPointerMissed={() => select(null)}
       >
-        <div className="shadow" aria-hidden="true" />
-        {!ready && !fallback && (
-          <span className="loading-tree" role="status">
-            ✦　正在点亮圣诞树
-          </span>
-        )}
-        <Prints layout={layout} open={select} />
-      </div>
-      <footer>
-        {!fallback && (
-          <button className="action" onClick={() => setExpanded(!album)} aria-expanded={album}>
-            <Icon name={album ? 'tree' : 'photos'} />
-            {album ? '收起照片' : '展开照片'}
+        <Suspense fallback={null}>
+          <OrbitControls
+            enablePan={false}
+            minDistance={10}
+            maxDistance={40}
+            enabled={selected === null}
+            autoRotate={!formed && selected === null && !reduce}
+            autoRotateSpeed={0.5}
+          />
+          <ambientLight intensity={0.23} />
+          <pointLight position={[10, 10, 10]} intensity={2.5} color="#ffd700" />
+          <pointLight position={[-10, 5, -10]} intensity={1.25} color="#ffffff" />
+          <Stars
+            radius={100}
+            depth={50}
+            count={small ? 3200 : 5000}
+            factor={4}
+            saturation={0}
+            fade
+            speed={reduce ? 0 : 1}
+          />
+          <Environment files={import.meta.env.BASE_URL + 'st_fagans_interior_1k.hdr'} />
+          <ChristmasTree
+            formed={formed}
+            reduce={reduce}
+            selected={selected}
+            select={select}
+            ready={ready}
+          />
+          <Snow active={snow} />
+          <PostProcessing compact={small} />
+        </Suspense>
+      </Canvas>
+      {selected === null ? (
+        <button className="action" disabled={!loaded} onClick={() => setFormed(!formed)}>
+          {formed ? '✨ Release Chaos ✨' : '🎄 Form the Tree 🎄'}
+        </button>
+      ) : (
+        <div className="viewer">
+          <button className="round" aria-label="上一张" onClick={() => next(-1)}>
+            <Icon name="prev" />
           </button>
-        )}
-        <span className="hint">{album ? '轻点照片放大 · 翻面读祝福' : '拖动旋转 · 轻点照片查看'}</span>
+          <button className="close" onClick={() => select(null)} aria-label="关闭照片">
+            {selected + 1} / {PHOTO_RESOURCES.length}　×
+          </button>
+          <button className="round" aria-label="下一张" onClick={() => next(1)}>
+            <Icon name="next" />
+          </button>
+        </div>
+      )}
+      <footer>
+        {selected === null
+          ? 'Exquisite Craftsmanship • Interactive 3D Experience • © 2024'
+          : '轻点照片翻面 · 点击空白处返回'}
       </footer>
-      <div className="notice" role="status">
-        {note}
-      </div>
-      {selected !== null && <Viewer id={selected} change={select} close={() => select(null)} />}
     </main>
   )
 }
+export default App
