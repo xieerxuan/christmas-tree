@@ -1,114 +1,207 @@
-import React, { useState, Suspense, useEffect } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { OrbitControls, Environment, PerspectiveCamera, Stars } from '@react-three/drei';
-import ChristmasTree from './components/ChristmasTree';
-import PostProcessing from './components/PostProcessing';
-import Snow from './components/Snow';
-import HandDetector from './components/HandDetector'; // <--- 1. 导入
-import { AppState } from './types';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { galleryLayout } from './album'
+import { Sky } from './components/Sky'
+import { Prints, Viewer } from './components/Polaroids'
+import { Icon } from './components/Icon'
+import HandDetector from './components/HandDetector'
+import Music from './components/Music'
+import type { mount, View } from './scene/stage'
+import './index.css'
 
-const App: React.FC = () => {
-  const [appState, setAppState] = useState<AppState>(AppState.FORMED);
-  const [progress, setProgress] = useState(0);
-  const [isSnowing, setIsSnowing] = useState(false); // <--- 2. 新增下雪状态
+export default function App() {
+  const stage = useRef<HTMLDivElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const engine = useRef<ReturnType<typeof mount>>(null)
+  const [layout, setLayout] = useState(() => galleryLayout(innerWidth, innerHeight * 0.7))
+  const [expanded, setExpanded] = useState(false)
+  const [ready, setReady] = useState(false)
+  const [fallback, setFallback] = useState(false)
+  const [snow, setSnow] = useState(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [palm, setPalm] = useState(false)
+  const [confirmCamera, showCameraInfo] = useState(false)
+  const [gesture, setGesture] = useState<'loading' | 'ready' | 'off'>('off')
+  const [selected, select] = useState<number | null>(null)
+  const [note, notify] = useState('')
+  const [reduce, setReduce] = useState(matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const view = useRef<View>({ expanded, snow, paused: false, reduce, layout })
+  const activeSnow = gesture === 'ready' ? palm : snow
+  const album = expanded || fallback
+
+  useLayoutEffect(() => {
+    Object.assign(view.current, {
+      layout,
+      expanded: album,
+      snow: activeSnow,
+      paused: selected !== null,
+      reduce,
+    })
+    engine.current?.refresh()
+    if (fallback) {
+      stage.current!.querySelectorAll<HTMLButtonElement>('.print').forEach((el, i) => {
+        const { x, y, tilt } = layout.slots[i]
+        el.style.cssText = `opacity:1; visibility:visible; transform:translate(${x}px,${y}px) rotate(${tilt}deg) scale(${layout.size / 100}) translateX(-50%)`
+      })
+    }
+  }, [layout, album, activeSnow, selected, reduce, fallback])
 
   useEffect(() => {
-    const target = appState === AppState.FORMED ? 1 : 0;
-    let animationFrame: number;
-    
-    const animate = () => {
-      setProgress(prev => {
-        const diff = target - prev;
-        if (Math.abs(diff) < 0.001) return target;
-        return prev + diff * 0.05;
-      });
-      animationFrame = requestAnimationFrame(animate);
-    };
-    
-    animate();
-    return () => cancelAnimationFrame(animationFrame);
-  }, [appState]);
-
-  const toggleState = () => {
-    setAppState(prev => prev === AppState.FORMED ? AppState.CHAOS : AppState.FORMED);
-  };
-
+    const media = matchMedia('(prefers-reduced-motion: reduce)')
+    function motion() {
+      setReduce(media.matches)
+    }
+    media.addEventListener('change', motion)
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      setLayout(galleryLayout(width, height))
+    })
+    observer.observe(stage.current!)
+    return () => {
+      observer.disconnect()
+      media.removeEventListener('change', motion)
+    }
+  }, [])
+  useEffect(() => {
+    if (fallback) return
+    let cancelled = false
+    function fail() {
+      if (!cancelled) {
+        setFallback(true)
+        notify('当前设备无法显示 3D，已打开相册')
+      }
+    }
+    import('./scene/stage')
+      .then(({ mount }) => {
+        if (!cancelled) {
+          engine.current = mount(canvas.current!, stage.current!, view.current, fail)
+          setReady(true)
+        }
+      })
+      .catch(fail)
+    return () => {
+      cancelled = true
+      engine.current?.dispose()
+      engine.current = null
+    }
+  }, [fallback])
+  useEffect(() => {
+    if (!note) return
+    const handle = setTimeout(() => notify(''), 3200)
+    return () => clearTimeout(handle)
+  }, [note])
+  const gestureStatus = useCallback((status: 'ready' | 'error' | 'stop') => {
+    setGesture(status === 'ready' ? 'ready' : 'off')
+    if (status === 'error') notify('手势不可用，轻点雪花即可控制下雪')
+    if (status === 'ready') notify('向镜头张开手掌，让雪落下')
+  }, [])
+  const hand = gesture !== 'off'
+  const controls = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!confirmCamera) return
+    function dismiss(e: PointerEvent) {
+      if (!controls.current?.contains(e.target as Node)) showCameraInfo(false)
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key === 'Escape') showCameraInfo(false)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [confirmCamera])
   return (
-    <div className="relative w-full h-screen bg-black overflow-hidden font-['Inter']">
-      {/* Hand Detector Logic */}
-      <HandDetector onSnowChange={setIsSnowing} /> {/* <--- 3. 放置检测器 */}
-
-      {/* ... (之前的 Overlay UI 保持不变) ... */}
-      <div className="absolute top-0.5 left-0 w-full p-8 z-1000 pointer-events-none flex flex-col items-center">
-          {/* 修改后的标题代码 */}
-        <h1 className="relative text-5xl md:text-7xl font-['Great_Vibes'] mb-6">
-          {/* 确保渐变覆盖整个文本区域 */}
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 via-yellow-200 to-yellow-500 bg-[length:200%] bg-left animate-bg-scroll">
-            Merry Christmas 
-          </span>
-          {/* 添加发光阴影层防止边缘黑色溢出 */}
-          <span className="absolute inset-0 text-yellow-200/30 filter blur-md -z-10">
-            Merry Christmas 
-          </span>
-        </h1>
-        <p className=" font-['Pacifico'] text-yellow-200/60 tracking-[0.3em] uppercase text-xs mb-8">
-          TO WENDY
-        </p>
+    <main className={album ? 'album' : 'formed'}>
+      <Sky />
+      <canvas aria-hidden="true" ref={canvas} />
+      <div className="controls" ref={controls}>
+        <Music error={() => notify('音乐加载失败，请再试一次')} />
+        {!fallback && (
+          <>
+            <button
+              className="round"
+              title={activeSnow ? '关闭落雪' : '开启落雪'}
+              aria-label={activeSnow ? '关闭落雪' : '开启落雪'}
+              aria-pressed={activeSnow}
+              onClick={() => {
+                setSnow(!activeSnow)
+                setGesture('off')
+                showCameraInfo(false)
+              }}
+            >
+              <Icon name="snow" />
+            </button>
+            <button
+              className={'round ' + (gesture === 'loading' ? 'pending' : '')}
+              title={hand ? '关闭摄像头' : '手势落雪 · 启用摄像头'}
+              aria-pressed={hand}
+              aria-label={hand ? '关闭摄像头' : '启用摄像头，张开手掌下雪'}
+              onClick={() => {
+                if (hand) {
+                  setGesture('off')
+                  notify('已关闭摄像头')
+                } else showCameraInfo(!confirmCamera)
+              }}
+            >
+              <Icon name="hand" />
+            </button>
+            {confirmCamera && (
+              <div className="camera-info">
+                <p>向镜头张开手掌就会下雪。画面只在本机识别，不会上传或保存。</p>
+                <div>
+                  <button onClick={() => showCameraInfo(false)}>取消</button>
+                  <button
+                    onClick={() => {
+                      showCameraInfo(false)
+                      setPalm(false)
+                      setGesture('loading')
+                      notify('正在开启手势落雪…')
+                    }}
+                  >
+                    开启摄像头
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
       </div>
-
-      <div className="absolute bottom-12 left-0 w-full z-10 flex justify-center">
-        <button 
-          onClick={toggleState}
-          className={`group relative px-12 py-4 rounded-full border border-yellow-500/40 transition-all duration-700 overflow-hidden ${appState === AppState.FORMED ? 'bg-yellow-600/90 text-black shadow-[0_0_30px_rgba(202,138,4,0.5)]' : 'bg-black/60 text-yellow-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] hover:border-yellow-500'}`}
-        >
-          <span className="relative z-10 font-bold tracking-widest text-sm uppercase">
-            {appState === AppState.FORMED ? '✨ Release Chaos ✨' : '🎄 Form the Tree 🎄'}
-          </span>
-          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000" />
-        </button>
-      </div>
-
-      {/* Decorative Corner Elements */}
-      <div className="absolute top-8 left-8 border-l border-t border-yellow-500/30 w-16 h-16 pointer-events-none" />
-      <div className="absolute bottom-8 right-8 border-r border-b border-yellow-500/30 w-16 h-16 pointer-events-none" />
-
-      {/* 3D Scene */}
-      <Canvas 
-        shadows 
-        dpr={[1, 2]}
-        style={{ position: 'relative', zIndex: 0 }}
+      {hand && !fallback && <HandDetector onSnowChange={setPalm} onStatus={gestureStatus} />}
+      <header>
+        <h1 lang="en">Merry Christmas</h1>
+        <div className="to" lang="en">
+          <i />
+          To Wendy
+          <i />
+        </div>
+      </header>
+      <div
+        ref={stage}
+        className="stage"
+        role="group"
+        aria-label={album ? '拍立得相册' : '可旋转的圣诞树'}
       >
-        <Suspense fallback={null}>
-          <PerspectiveCamera makeDefault position={[0, 5, 22]} fov={60} />
-          <OrbitControls 
-            enablePan={false} 
-            minDistance={10} 
-            maxDistance={40} 
-            autoRotate={appState === AppState.CHAOS} 
-            autoRotateSpeed={0.5}
-          />
-          
-          <ambientLight intensity={0.2} />
-          <pointLight position={[10, 10, 10]} intensity={2} color="#ffd700" />
-          <pointLight position={[-10, 5, -10]} intensity={1} color="#ffffff" />
-          
-          <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />
-          <Environment preset="lobby" />
-          
-          <ChristmasTree progress={progress} />
-          
-          {/* 4. 传递 active 状态 */}
-          <Snow active={isSnowing} />
-          
-          <PostProcessing />
-        </Suspense>
-      </Canvas>
-
-      <div className="absolute bottom-4 left-0 w-full text-center text-[10px] text-yellow-500/30 uppercase tracking-[0.2em] pointer-events-none">
-        Exquisite Craftsmanship &bull; Interactive 3D Experience &bull; &copy; 2024
+        <div className="shadow" aria-hidden="true" />
+        {!ready && !fallback && (
+          <span className="loading-tree" role="status">
+            ✦　正在点亮圣诞树
+          </span>
+        )}
+        <Prints layout={layout} open={select} />
       </div>
-    </div>
-  );
-};
-
-export default App;
+      <footer>
+        {!fallback && (
+          <button className="action" onClick={() => setExpanded(!album)} aria-expanded={album}>
+            <Icon name={album ? 'tree' : 'photos'} />
+            {album ? '收起照片' : '展开照片'}
+          </button>
+        )}
+        <span className="hint">{album ? '轻点照片放大 · 翻面读祝福' : '拖动旋转 · 轻点照片查看'}</span>
+      </footer>
+      <div className="notice" role="status">
+        {note}
+      </div>
+      {selected !== null && <Viewer id={selected} change={select} close={() => select(null)} />}
+    </main>
+  )
+}
