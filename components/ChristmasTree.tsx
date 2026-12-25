@@ -1,11 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import Foliage from './Foliage';
 import Ornaments from './Ornaments';
 import Polaroid from './Polaroid';
 import Star from './Star';
-import { Vector3 } from 'three';
-import GoldWire from './GoldWire';
-import { PHOTO_RESOURCES } from '../constants';
+import { COLORS, PHOTO_RESOURCES } from '../constants';
 
 interface ChristmasTreeProps {
   progress: number;
@@ -13,8 +11,6 @@ interface ChristmasTreeProps {
 
 const ChristmasTree: React.FC<ChristmasTreeProps> = ({ progress }) => {
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
-
-  const anchors = useMemo(() => PHOTO_RESOURCES.map(() => new Vector3()), []);
 
   // 处理点击背景取消选中
   const handleMissed = () => {
@@ -37,7 +33,6 @@ const ChristmasTree: React.FC<ChristmasTreeProps> = ({ progress }) => {
           key={i} 
           id={`photo-${i}`}
           url={url}
-          anchor={anchors[i]}
           index={i}
           total={PHOTO_RESOURCES.length}
           progress={progress}
@@ -46,7 +41,6 @@ const ChristmasTree: React.FC<ChristmasTreeProps> = ({ progress }) => {
           onSelect={() => setSelectedPhotoId(`photo-${i}`)}
         />
       ))}
-      <GoldWire anchors={anchors} progress={progress} dim={selectedPhotoId !== null} />
     </group>
   );
 };

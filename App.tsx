@@ -5,12 +5,10 @@ import ChristmasTree from './components/ChristmasTree';
 import PostProcessing from './components/PostProcessing';
 import Snow from './components/Snow';
 import HandDetector from './components/HandDetector'; // <--- 1. 导入
-import Music from './components/Music';
 import { AppState } from './types';
 
 const App: React.FC = () => {
   const [appState, setAppState] = useState<AppState>(AppState.FORMED);
-  const [musicError, setMusicError] = useState(false);
   const [progress, setProgress] = useState(0);
   const [isSnowing, setIsSnowing] = useState(false); // <--- 2. 新增下雪状态
 
@@ -31,12 +29,6 @@ const App: React.FC = () => {
     return () => cancelAnimationFrame(animationFrame);
   }, [appState]);
 
-  useEffect(() => {
-    if (!musicError) return;
-    const timer = window.setTimeout(() => setMusicError(false), 3000);
-    return () => window.clearTimeout(timer);
-  }, [musicError]);
-
   const toggleState = () => {
     setAppState(prev => prev === AppState.FORMED ? AppState.CHAOS : AppState.FORMED);
   };
@@ -46,10 +38,7 @@ const App: React.FC = () => {
       {/* Hand Detector Logic */}
       <HandDetector onSnowChange={setIsSnowing} /> {/* <--- 3. 放置检测器 */}
 
-      <div className="tools">
-        <Music error={() => setMusicError(true)} />
-      </div>
-      <span role="status">{musicError ? '音乐加载失败，请重试' : ''}</span>
+      {/* ... (之前的 Overlay UI 保持不变) ... */}
       <div className="absolute top-0.5 left-0 w-full p-8 z-1000 pointer-events-none flex flex-col items-center">
           {/* 修改后的标题代码 */}
         <h1 className="relative text-5xl md:text-7xl font-['Great_Vibes'] mb-6">
@@ -104,7 +93,7 @@ const App: React.FC = () => {
           <pointLight position={[-10, 5, -10]} intensity={1} color="#ffffff" />
           
           <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />
-          <Environment files={import.meta.env.BASE_URL + 'st_fagans_interior_1k.hdr'} />
+          <Environment preset="lobby" />
           
           <ChristmasTree progress={progress} />
           

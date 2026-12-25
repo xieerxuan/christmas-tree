@@ -8,7 +8,6 @@ import { TREE_CONFIG, COLORS } from '../constants';
 interface PolaroidProps {
   id: string;
   url: string;
-  anchor: THREE.Vector3;
   index: number;
   total: number;
   progress: number;
@@ -21,7 +20,7 @@ const HANDWRITING_FONT_URL = "fonts/MountainsofChristmas-Regular.ttf";
 const HANDWRITING_FONT_ZH = "fonts/Butter.ttf";
 const HANDWRITING_FONT_NUM = "fonts/GreatVibes-Regular.ttf";
 
-const Polaroid: React.FC<PolaroidProps> = ({ url, anchor, index, total, progress, isZoomed, onSelect }) => {
+const Polaroid: React.FC<PolaroidProps> = ({ url, index, total, progress, isZoomed, onSelect }) => {
   const meshRef = useRef<THREE.Group>(null);
   const contentRef = useRef<THREE.Group>(null); // 专门用于处理翻转动画的容器
   const [flipped, setFlipped] = useState(false);
@@ -75,19 +74,11 @@ const Polaroid: React.FC<PolaroidProps> = ({ url, anchor, index, total, progress
     };
   }, [index, total]);
 
-  const currentPos = useMemo(() => new THREE.Vector3(), []);
-  const currentRot = useMemo(() => new THREE.Quaternion(), []);
-
   useFrame((state, delta) => {
     if (!meshRef.current) return;
     
     const smoothP = THREE.MathUtils.smoothstep(progress, 0, 1);
     
-    currentPos.lerpVectors(chaosPos, targetPos, smoothP);
-    currentRot.slerpQuaternions(chaosRotQ, targetRotQ, smoothP);
-    // 取照片上沿的挂点。放大查看时，金线留在树上。
-    anchor.set(0, 0.875 * 0.85, 0).applyQuaternion(currentRot).add(currentPos);
-
     // 1. 处理整体位置和朝向 (飞向镜头 vs 挂在树上)
     if (isZoomed) {
       const cameraPos = state.camera.position.clone();
@@ -95,6 +86,8 @@ const Polaroid: React.FC<PolaroidProps> = ({ url, anchor, index, total, progress
       meshRef.current.position.lerp(targetVec, 0.1);
       meshRef.current.quaternion.slerp(state.camera.quaternion, 0.1);
     } else {
+      const currentPos = new THREE.Vector3().lerpVectors(chaosPos, targetPos, smoothP);
+      const currentRot = new THREE.Quaternion().slerpQuaternions(chaosRotQ, targetRotQ, smoothP);
       meshRef.current.position.copy(currentPos);
       meshRef.current.quaternion.copy(currentRot);
     }
@@ -109,7 +102,7 @@ const Polaroid: React.FC<PolaroidProps> = ({ url, anchor, index, total, progress
         delta * 5 // 翻转速度
       );
     }
-  }, -0.5);
+  });
 
   const handleClick = (e: any) => {
     e.stopPropagation();

@@ -36,7 +36,7 @@ const HandDetector: React.FC<HandDetectorProps> = ({ onSnowChange }) => {
       setIsLoaded(true);
     };
 
-    initMediaPipe().catch(err => console.warn('Gesture recognition unavailable', err));
+    initMediaPipe();
   }, []);
 
   useEffect(() => {
@@ -50,9 +50,7 @@ const HandDetector: React.FC<HandDetectorProps> = ({ onSnowChange }) => {
           videoRef.current.addEventListener('loadeddata', predictWebcam);
         }
       } catch (err) {
-        if (!(err instanceof DOMException && err.name === 'NotAllowedError')) {
-          console.warn('Camera unavailable', err);
-        }
+        console.error("Error accessing webcam:", err);
       }
     };
 
